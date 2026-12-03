@@ -21,6 +21,9 @@ export interface Me {
 		manageIssues?: boolean;
 		editOwnIssues?: boolean;
 		addPeople?: boolean;
+		createIssue?: boolean;
+		viewAllCompliance?: boolean;
+		signSwmsAsPm?: boolean;
 	};
 	/** The caller's person row (null for an account with no person record). */
 	person: ({ ROWID: string } & Record<string, unknown>) | null;

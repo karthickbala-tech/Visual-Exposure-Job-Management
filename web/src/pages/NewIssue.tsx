@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { useCreateIssue, useSites, useTask } from '../api/queries';
+import { useCreateIssue, useMe, useSites, useTask } from '../api/queries';
 import { Field, FormPage, FormSection } from '../components/FormKit';
+import { NoAccess } from '../components/Guard';
 import { useToast } from '../components/toast';
 import { DEPARTMENTS } from '../lib/departments';
 
@@ -19,6 +20,13 @@ const EMPTY = { subject: '', description: '', issue_priority: 'Medium', departme
  * Opened from a task (/issues/new?task=<id>), the issue is linked to that task and goes to the task's department unless changed.
  */
 export function NewIssue() {
+	const me = useMe();
+	// The viewer (Creator "Read") cannot raise issues; the server refuses it too.
+	if (me.data && !me.data.permissions.createIssue) return <NoAccess what="raising issues" />;
+	return <NewIssueForm />;
+}
+
+function NewIssueForm() {
 	const create = useCreateIssue();
 	const sites = useSites();
 	const navigate = useNavigate();

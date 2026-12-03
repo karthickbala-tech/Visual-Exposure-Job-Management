@@ -63,3 +63,16 @@ test('private profile and hourly rate never reach non-admins', () => {
 	assert.equal(forAdmin.hourly_rate, 55);
 	assert.equal('profile_private' in forAdmin, false, 'profile_private is never sent');
 });
+
+test('screen flags: raise issues, read all compliance, sign SWMS as PM', () => {
+	const { permissionsFor } = require('../lib/authz');
+	const p = (r) => permissionsFor([r]);
+	for (const r of ['admin', 'project_manager', 'second_ic', 'installer', 'contractor']) assert.equal(p(r).createIssue, true, r);
+	assert.equal(p('viewer').createIssue, false);
+	for (const r of ['admin', 'fab_manager', 'viewer']) assert.equal(p(r).viewAllCompliance, true, r);
+	for (const r of ['second_ic', 'installer']) assert.equal(p(r).viewAllCompliance, false, r);
+	for (const r of ['admin', 'project_manager', 'install_coordinator']) assert.equal(p(r).signSwmsAsPm, true, r);
+	for (const r of ['fab_manager', 'second_ic', 'installer', 'viewer']) assert.equal(p(r).signSwmsAsPm, false, r);
+	assert.equal(p('workshop').editEquipment, true);
+	assert.equal(p('workshop').addEquipment, false);
+});

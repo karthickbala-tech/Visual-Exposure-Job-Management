@@ -43,7 +43,8 @@ function SignBar({ p }: { p: SwmsListItem['progress'] }) {
 }
 
 /** Columns of the signing queue, as the list grid shows them. */
-const COLUMNS: GridColumn<SwmsListItem>[] = [
+/** canSign: only admin, project manager and install coordinator sign as PM (lib/domain/swms.js); others just open the task. */
+const columnsFor = (canSign: boolean): GridColumn<SwmsListItem>[] => [
 	{ key: 'task', label: 'Install task', width: 300, cell: (s) => (
 		<>
 			{s.task ? <Link to={'/tasks/' + s.task.id}>{s.task.name}</Link> : <strong>SWMS {s.id}</strong>}
@@ -55,12 +56,12 @@ const COLUMNS: GridColumn<SwmsListItem>[] = [
 	{ key: 'status', label: 'Status', width: 150, cell: (s) => <Chip status={s.status} /> },
 	{ key: 'actions', label: 'Actions', width: 200, cell: (s) => (
 		<div className="actions">
-			{s.task && !done(s) && <Link className="btn btn-ghost btn-sm" to={'/tasks/' + s.task.id}>{s.status === 'Created' ? 'Sign as PM' : 'Open'}</Link>}
+			{s.task && !done(s) && <Link className="btn btn-ghost btn-sm" to={'/tasks/' + s.task.id}>{canSign && s.status === 'Created' ? 'Sign as PM' : 'Open'}</Link>}
 			<a className="btn btn-ghost btn-sm" href={pdfUrl(`/swms/${s.id}/pdf`)} target="_blank" rel="noreferrer" aria-label={`PDF of SWMS ${s.id}`}><FileDown size={14} aria-hidden="true" /> PDF</a>
 		</div>
 	) },
 ];
-const WIDTHS = gridWidths(COLUMNS);
+const WIDTHS = gridWidths(columnsFor(false));
 
 /** Safe work method statements as a signing queue: filter by what is waiting, see who has signed, open the task to sign. */
 export function SwmsList() {
@@ -77,6 +78,7 @@ export function SwmsList() {
 	// "mine" falls back to everything they can see.
 	const mineIds = useMemo(() => new Set(items.filter((s) => s.task).map((s) => s.task!.id)), [items]);
 	const isCrew = !(me.data?.permissions.assignPeople ?? false);
+	const columns = useMemo(() => columnsFor(!!me.data?.permissions.signSwmsAsPm), [me.data?.permissions.signSwmsAsPm]);
 	const defaultView = isCrew ? 'my_open' : 'all';
 	const view = pickedView ?? defaultView;
 	const counts = useMemo(() => Object.fromEntries(VIEWS.map((v) => [v.key, items.filter((s) => v.test(s, isCrew ? mineIds : new Set())).length])), [items, mineIds, isCrew]);
@@ -155,7 +157,7 @@ export function SwmsList() {
 				{q.isError && <p role="alert">Could not load SWMS.</p>}
 				{q.isSuccess && shown.length === 0 && <p className="table-empty">Nothing in this view.</p>}
 				{q.isSuccess && shown.length > 0 && (
-					<ResizableGrid layout={grid} label="SWMS" columns={COLUMNS} rows={shown} rowKey={(s) => s.id} />
+					<ResizableGrid layout={grid} label="SWMS" columns={columns} rows={shown} rowKey={(s) => s.id} />
 				)}
 				{q.isSuccess && <GridStatusBar text={`Showing ${shown.length} of ${items.length}`} />}
 			</Card>

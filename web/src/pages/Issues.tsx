@@ -274,7 +274,7 @@ export function Issues() {
 						</>
 					)}
 				/>
-				{<button className="btn" onClick={() => navigate('/issues/new')}><Plus size={16} aria-hidden="true" /> Raise an issue</button>}
+				{me.data?.permissions.createIssue && <button className="btn" onClick={() => navigate('/issues/new')}><Plus size={16} aria-hidden="true" /> Raise an issue</button>}
 			</PageHeader>
 
 			<Card flush>

@@ -30,7 +30,7 @@ const WIDTHS = gridWidths(COLUMNS);
 export function Compliance() {
 	const me = useMe();
 	const canManage = !!me.data?.permissions.manageCompliance; // managers; the server decides for real
-	const own = me.isSuccess && !canManage; // crew: only their own records
+	const own = me.isSuccess && !canManage && !me.data?.permissions.viewAllCompliance; // crew and second IC: only their own records; the viewer reads all
 	// Creator "My Tickets" / "My Inductions": crew add their own; the server files it under them.
 	const canAdd = canManage || (own && !!me.data?.permissions.addOwnCompliance);
 	const [status, setStatus] = useState('');

@@ -95,7 +95,8 @@ const countBy = (rows: { locationId: string | null }[]) => {
 /** Equipment register, chemicals with safety data sheet (SDS) links, and workshop locations. */
 export function Equipment() {
 	const me = useMe();
-	const canWrite = !!me.data?.permissions.addEquipment; // the server decides for real
+	const canWrite = !!me.data?.permissions.addEquipment; // add: managers and second IC; the server decides for real
+	const canEdit = canWrite || !!me.data?.permissions.editEquipment; // edit and mark checked: also workshop (Creator)
 	const [tab, setTab] = useState<Tab>('equipment');
 	const eq = useEquipment();
 	const eqGrid = useGridLayout('ve.grid.equipment', EQ_WIDTHS);
@@ -191,9 +192,9 @@ export function Equipment() {
 					</button>
 				))}
 			</div>
-			{tab === 'equipment' && <EquipmentTab canWrite={canWrite} list={eq} items={items} shown={shown} grid={eqGrid} toolbar={toolbar} />}
-			{tab === 'chemicals' && <ChemicalsTab canWrite={canWrite} grid={chemGrid} toolbar={toolbar} />}
-			{tab === 'locations' && <LocationsTab canWrite={canWrite} canDelete={(me.data?.roles ?? []).includes('admin')} grid={locGrid} toolbar={toolbar} equipment={items} />}
+			{tab === 'equipment' && <EquipmentTab canWrite={canWrite} canEdit={canEdit} list={eq} items={items} shown={shown} grid={eqGrid} toolbar={toolbar} />}
+			{tab === 'chemicals' && <ChemicalsTab canWrite={canWrite} canEdit={canEdit} grid={chemGrid} toolbar={toolbar} />}
+			{tab === 'locations' && <LocationsTab canWrite={canWrite} canEdit={canEdit} canDelete={(me.data?.roles ?? []).includes('admin')} grid={locGrid} toolbar={toolbar} equipment={items} />}
 		</>
 	);
 }
@@ -227,7 +228,7 @@ function EquipmentHistory({ id }: { id: string }) {
 	);
 }
 
-function EquipmentTab({ canWrite, list, items, shown, grid, toolbar }: { canWrite: boolean; list: EqQuery; items: EquipmentItem[]; shown: EquipmentItem[]; grid: GridLayout; toolbar: ReactNode }) {
+function EquipmentTab({ canWrite, canEdit, list, items, shown, grid, toolbar }: { canWrite: boolean; canEdit: boolean; list: EqQuery; items: EquipmentItem[]; shown: EquipmentItem[]; grid: GridLayout; toolbar: ReactNode }) {
 	const locs = useLocations();
 	const write = useRegisterWrite(['equipment', 'equipment-history']);
 	const { notify } = useToast();
@@ -242,7 +243,7 @@ function EquipmentTab({ canWrite, list, items, shown, grid, toolbar }: { canWrit
 		setOpen(e);
 	};
 	const checked = (id: string) => write.mutate({ method: 'POST', path: `/equipment/${id}/checked` }, { onSuccess: () => notify('Marked as checked today') });
-	const columns: GridColumn<EquipmentItem>[] = canWrite
+	const columns: GridColumn<EquipmentItem>[] = canEdit
 		? [...EQ_COLUMNS, { key: 'action', label: 'Action', width: EQ_ACTION_WIDTH, cell: (e) => (
 			// One row, same button size: "Checked today" was a full-size button and Edit a small one, so Edit sat lower.
 			<div className="cell-actions">
@@ -268,7 +269,7 @@ function EquipmentTab({ canWrite, list, items, shown, grid, toolbar }: { canWrit
 					)}
 				</div>
 			)}
-			{canWrite && open && (
+			{open && (canWrite || (canEdit && open !== 'new')) && (
 				<Dialog title={editing ? `Edit ${editing.code}: ${editing.name}` : 'Add equipment'} onClose={close}>
 				<form
 					className="inline-form"
@@ -381,7 +382,7 @@ function EquipmentTab({ canWrite, list, items, shown, grid, toolbar }: { canWrit
 	);
 }
 
-function ChemicalsTab({ canWrite, grid, toolbar }: { canWrite: boolean; grid: GridLayout; toolbar: ReactNode }) {
+function ChemicalsTab({ canWrite, canEdit, grid, toolbar }: { canWrite: boolean; canEdit: boolean; grid: GridLayout; toolbar: ReactNode }) {
 	const list = useChemicals();
 	const locs = useLocations();
 	const write = useRegisterWrite(['chemicals']);
@@ -397,7 +398,7 @@ function ChemicalsTab({ canWrite, grid, toolbar }: { canWrite: boolean; grid: Gr
 		setForm({ name: c.name, location_id: c.locationId ?? '', sds_url: c.sdsUrl, review_date: (c.reviewDate ?? '').slice(0, 10), hazard_class: c.hazardClass, supplier: c.supplier ?? '', stock: c.stock !== null && c.stock !== undefined ? String(c.stock) : '', unit: c.unit });
 		setOpen(c);
 	};
-	const columns: GridColumn<ChemicalItem>[] = canWrite
+	const columns: GridColumn<ChemicalItem>[] = canEdit
 		? [...CHEM_COLUMNS, { key: 'edit', label: 'Actions', width: 90, cell: (c) => <button type="button" className="btn btn-ghost btn-sm" onClick={() => startEdit(c)} aria-label={`Edit ${c.name}`}>Edit</button> }]
 		: CHEM_COLUMNS;
 
@@ -411,7 +412,7 @@ function ChemicalsTab({ canWrite, grid, toolbar }: { canWrite: boolean; grid: Gr
 					</button>
 				</div>
 			)}
-			{canWrite && open && (
+			{open && (canWrite || (canEdit && open !== 'new')) && (
 				<Dialog title={editing ? `Edit chemical: ${editing.name}` : 'Add chemical'} onClose={close}>
 				<form
 					className="inline-form"
@@ -499,7 +500,7 @@ function ChemicalsTab({ canWrite, grid, toolbar }: { canWrite: boolean; grid: Gr
 	);
 }
 
-function LocationsTab({ canWrite, canDelete, grid, toolbar, equipment }: { canWrite: boolean; canDelete: boolean; grid: GridLayout; toolbar: ReactNode; equipment: EquipmentItem[] }) {
+function LocationsTab({ canWrite, canEdit, canDelete, grid, toolbar, equipment }: { canWrite: boolean; canEdit: boolean; canDelete: boolean; grid: GridLayout; toolbar: ReactNode; equipment: EquipmentItem[] }) {
 	const list = useLocations();
 	const chemicals = useChemicals();
 	const write = useRegisterWrite(['locations']);
@@ -511,7 +512,7 @@ function LocationsTab({ canWrite, canDelete, grid, toolbar, equipment }: { canWr
 	const editing = open && open !== 'new' ? open : null;
 	const people = usePeople(!!open);
 	const counts = useMemo(() => ({ eq: countBy(equipment), chem: chemicals.data ? countBy(chemicals.data.items) : null }), [equipment, chemicals.data]);
-	const columns = locColumns(counts, canWrite ? (l) => { setForm({ name: l.name, description: l.description ?? '', supervisor_id: l.supervisorId ?? '' }); setOpen(l); } : null);
+	const columns = locColumns(counts, canEdit ? (l) => { setForm({ name: l.name, description: l.description ?? '', supervisor_id: l.supervisorId ?? '' }); setOpen(l); } : null);
 	const close = () => setOpen(null);
 	return (
 		<>
@@ -523,7 +524,7 @@ function LocationsTab({ canWrite, canDelete, grid, toolbar, equipment }: { canWr
 					</button>
 				</div>
 			)}
-			{canWrite && open && (
+			{open && (canWrite || (canEdit && open !== 'new')) && (
 				<Dialog title={editing ? `Edit location: ${editing.name}` : 'Add location'} onClose={close}>
 				<form
 					className="inline-form"
