@@ -134,9 +134,12 @@ export function JobForm({ job, isAdmin }: { job?: Job; isAdmin: boolean }) {
 						<Field label="Stage" htmlFor="jf-stage"><select id="jf-stage" value={f.stage} onChange={(e) => set('stage', e.target.value)}>{STAGES_AT_START.map((s) => <option key={s}>{s}</option>)}</select></Field>
 					)}
 					<Field label="Description" htmlFor="jf-desc"><textarea id="jf-desc" rows={9} maxLength={9000} value={f.description} onChange={(e) => set('description', e.target.value)} /></Field>
-					<Field label="Profit Email Schedule Time" htmlFor="jf-profit">
-						<input id="jf-profit" type="datetime-local" value={f.profit_email_at} disabled={!isAdmin} onChange={(e) => set('profit_email_at', e.target.value)} />
-					</Field>
+					{/* FSD section 2: purchases and profit fields are hidden from everyone but the administrator (JOB-9). */}
+					{isAdmin && (
+						<Field label="Profit Email Schedule Time" htmlFor="jf-profit">
+							<input id="jf-profit" type="datetime-local" value={f.profit_email_at} onChange={(e) => set('profit_email_at', e.target.value)} />
+						</Field>
+					)}
 					<label className="check"><input type="checkbox" checked={f.closure_email_sent} disabled={!isAdmin} onChange={(e) => set('closure_email_sent', e.target.checked)} /> Closure Email Sent</label>
 					<label className="check"><input type="checkbox" checked={f.close_triggered} disabled={!isAdmin} onChange={(e) => set('close_triggered', e.target.checked)} /> Job Close Triggered</label>
 				</div>
@@ -157,12 +160,16 @@ export function JobForm({ job, isAdmin }: { job?: Job; isAdmin: boolean }) {
 						<input id="jf-wd" type="url" value={f.workdrive_url} disabled={!isAdmin} placeholder={isAdmin ? 'https://…' : ''} onChange={(e) => set('workdrive_url', e.target.value)} />
 					</Field>
 					<Field label="Folder Location on VE Server" required={editing} htmlFor="jf-path"><input id="jf-path" value={f.server_path} maxLength={255} placeholder="M:\Customer\Job name" onChange={(e) => set('server_path', e.target.value)} /></Field>
-					<Field label="Total Purchases" htmlFor="jf-tp" hint={isAdmin ? undefined : 'Administrators only.'}>
-						<Suffix suffix="$"><input id="jf-tp" type="number" min={0} step="0.01" inputMode="decimal" value={f.total_purchases} disabled={!isAdmin} onChange={(e) => set('total_purchases', e.target.value)} /></Suffix>
-					</Field>
-					<Field label="Stock Purchases" htmlFor="jf-sp">
-						<Suffix suffix="$"><input id="jf-sp" type="number" min={0} step="0.01" inputMode="decimal" value={f.stock_purchases} disabled={!isAdmin} onChange={(e) => set('stock_purchases', e.target.value)} /></Suffix>
-					</Field>
+					{isAdmin && (
+						<>
+							<Field label="Total Purchases" htmlFor="jf-tp">
+								<Suffix suffix="$"><input id="jf-tp" type="number" min={0} step="0.01" inputMode="decimal" value={f.total_purchases} onChange={(e) => set('total_purchases', e.target.value)} /></Suffix>
+							</Field>
+							<Field label="Stock Purchases" htmlFor="jf-sp">
+								<Suffix suffix="$"><input id="jf-sp" type="number" min={0} step="0.01" inputMode="decimal" value={f.stock_purchases} onChange={(e) => set('stock_purchases', e.target.value)} /></Suffix>
+							</Field>
+						</>
+					)}
 				</div>
 			</section>
 
