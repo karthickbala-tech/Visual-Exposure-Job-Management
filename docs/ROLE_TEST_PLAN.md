@@ -24,7 +24,7 @@ Free plan: each page load and save costs requests (`docs/REQUEST_BUDGET.md`), an
 
 | # | Log in as | Do | Expected result | FSD |
 |---|---|---|---|---|
-| B1 | admin | Jobs > Add job. First save with Subject or Expected finish empty | "Please fill the mandatory fields"; not saved | JOB-7 |
+| B1 | admin | Jobs > Add job with Job Name empty | Submit stays greyed out until Job Name is filled; nothing is saved. On Edit job, Expected finish and VE server folder are also required ("Please fill the mandatory fields") | JOB-7 |
 | B2 | admin | Fill in name, subject, expected finish, stage Preparation, VE server file location, site; save | Job saved, shows in Jobs > All and Preparation | JOB-2 |
 | B3 | admin | Open the job | Header (name, stage, folder links, completion gauge, required and agreed fab finish), KPI blocks Design / Fab / Install, location, signs, three task tables. Cost and profit fields visible. CRM deal link and created date editable | JOB-3, JOB-8 |
 | B4 | project_manager | Open the same job, Edit | Can edit; **no** cost, profit or purchase fields; CRM deal and created date read only | JOB-8, JOB-9 |
@@ -36,7 +36,7 @@ Free plan: each page load and save costs requests (`docs/REQUEST_BUDGET.md`), an
 | B10 | designer | Attach a design file, add notes, then Awaiting Submission > Manager Review | File in the task's files; stage Manager Review; PM gets the approval email (Email log) | TSK-5 |
 | B11 | project_manager | Design task: Approved & Completed while no hours are booked | Refused: "Book hours on this design task before it can be completed" | DES-2 |
 | B12 | project_manager | Reopen with no comment, then with a comment | Without comment refused; with comment, stage Reopen | TSK-2 |
-| B13 | designer | See the comment in the task history; book hours; In Progress > Awaiting Submission > Manager Review | Works | |
+| B13 | designer | See the comment in the task history; book hours on the design task from Hours > Add a past shift (a design task has no hours box on its own page); In Progress > Awaiting Submission > Manager Review | Comment visible; booked hours show on the task; stage Manager Review | DES-2 |
 | B14 | project_manager | Approve (Approved & Completed) | Completed; job Design KPI updates | JOB-6 |
 | B15 | fab_manager | Fab task > Scheduled with no date or team leader | Refused: not ready | TSK-3 |
 | B16 | fab_manager | Set date, team leader = fab worker, Scheduled | Scheduled; a pre-job and post-job checklist made for the fab worker | TSK-3 |
@@ -46,21 +46,22 @@ Free plan: each page load and save costs requests (`docs/REQUEST_BUDGET.md`), an
 | B20 | fab_manager | Approve with OH&S Yes or management review ticked | Completed; email to the department manager; booked hours on task and job | INS-5, TSK-4 |
 | B21 | install_coordinator | Install task: date, team leader installer A, member installer B > Scheduled | Checklists made for A and B; the task has a SWMS | TSK-3, SW-1 |
 | B22 | install_coordinator | Open the SWMS: work activity, hazards, PPE, PM sign | Status Created > PM Signed; PDF downloads | SW-2, SW-4 |
-| B23 | installer A | Pre-job checklist (team leader questions), try to finish before the SWMS is signed by the TL | Refused (`swms_required`) | INS-4 |
-| B24 | installer A | Sign the SWMS, finish pre-job | SWMS TL Signed; task sub-stage On Site | INS-2 |
-| B25 | installer B | Pre-job checklist (member questions), SWMS declaration | Fewer questions than A; declaration saved | CHK-1, SW-3 |
+| B23 | installer B | SWMS: Add my declaration **before** the team leader signs | Declaration saved (Crew 1/2). After the team leader signs, the SWMS is locked and takes no new declarations | SW-3 |
+| B24 | installer A | Pre-job checklist (team leader questions): try to finish before signing the SWMS, then sign as team leader and finish pre-job | Before signing: refused (`swms_required`). After: SWMS TL Signed; task sub-stage On Site | INS-2, INS-4 |
+| B25 | installer B | Pre-job checklist (member questions) | Fewer questions than A | CHK-1 |
 | B26 | installer A | Move to Manager Review before anyone did post-job | Refused: "Closure step still open for …" | INS-3 |
 | B27 | installer B | Post-job checklist with hours, photo question | Photo uploads in place | CHK-8 |
 | B28 | installer A | Post-job checklist, management review = Yes, hours | Sub-stage Finished On Site; a Low priority issue raised for the installation manager; any hired equipment released | CHK-5, EQP-2 |
 | B29 | installer A | Move to Manager Review | Allowed now | |
 | B30 | project_manager | Job page: Close job while the install task is in Manager Review | Refused | JOB-5 |
 | B31 | project_manager | Approve the install task, rate the crew (1 to 5) | Completed; job 100%; rating saved on the person | HRS-5 |
+| B31b | project_manager | The fab subtask from B6 is still open: close it as Complete - Not Used (reason required) | The job rolls up to Completed only when every task, subtasks included, is finished | JOB-5 |
 | B32 | project_manager | Close job | Asks to confirm; stage Completed - Closed (dark blue); one closure email; CRM deal updated | JOB-5 |
 | B33 | project_manager | Try to change a task or add hours on the closed job | Refused: "This job is closed" | |
 | B34 | project_manager | Look for Reopen | No Reopen button (admin only) | |
 | B35 | admin | Reopen the job | Job reopens; closing again sends one new closure email | |
 | B36 | project_manager | Second job: Put on hold (with reason), Resume, then Cancel job while a task is open | Hold (pink) and resume work; Cancel refused while a task is open | |
-| B37 | project_manager | Cancel each open task (reason required), then Cancel job | Task cancel takes crew and unfinished checklists off, date cleared, quoted hours 0; job Cancelled (red) | TSK-2 |
+| B37 | project_manager | Cancel each open task (reason required) | Task cancel takes crew and unfinished checklists off, date cleared, quoted hours 0. When every task is cancelled the job becomes Cancelled (red) by itself; with other tasks finished, use Cancel job | TSK-2 |
 | B38 | admin | Delete the second job | Only admin can delete | FSD 2 |
 
 ---

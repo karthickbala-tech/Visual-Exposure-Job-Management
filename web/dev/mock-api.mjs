@@ -12,13 +12,17 @@ const N = createRequire(import.meta.url)('../../lib/domain/notifications.js');
 const C = createRequire(import.meta.url)('../../lib/domain/completion.js');
 
 const { day } = S;
-const roles = (process.env.MOCK_ROLES || 'admin').split(',');
-const isAdmin = roles.includes('admin');
-const isManager = roles.some((r) => ['admin', 'project_manager', 'fab_manager', 'install_coordinator'].includes(r));
+let roles = (process.env.MOCK_ROLES || 'admin').split(',');
+let isAdmin = roles.includes('admin');
+let isManager = roles.some((r) => ['admin', 'project_manager', 'fab_manager', 'install_coordinator'].includes(r));
 const TODAY = day(0);
 // who you are in the sample data, by role
-const ME = { admin: '501', project_manager: '502', fab_manager: '504', install_coordinator: '510', second_ic: '506', installer: '508', fab_worker: '507', workshop: '509', viewer: '501' }[roles[0]] || '501';
+const ME_BY_ROLE = { admin: '501', project_manager: '502', fab_manager: '504', install_coordinator: '510', second_ic: '506', installer: '508', fab_worker: '507', workshop: '509', viewer: '501' };
+let ME = ME_BY_ROLE[roles[0]] || '501';
+/** Dev only: switch role (and person) without a restart, so one job can pass between roles: POST /__mock/role {"roles":"installer","person":"511"}. */
+const setRole = (list, person) => { roles = String(list).split(','); isAdmin = roles.includes('admin'); isManager = roles.some((r) => ['admin', 'project_manager', 'fab_manager', 'install_coordinator'].includes(r)); ME = person ? String(person) : ME_BY_ROLE[roles[0]] || '501'; return { roles, person: ME }; };
 let nextId = 9000;
+const taskMoves = []; // stage moves made in this run, newest last, for the task history
 const id = () => String(++nextId);
 const now = () => new Date().toISOString();
 const fullName = (p) => `${p.first_name} ${p.last_name || ''}`.trim();
@@ -28,19 +32,13 @@ const taskById = (i) => S.tasks.find((t) => t.ROWID === String(i));
 const isOpen = (t) => !['Completed', 'Cancelled', 'Complete - Not Used', 'Approved & Completed'].includes(t.stage);
 const isLate = (t) => isOpen(t) && t.required_finish && t.required_finish < TODAY;
 /** Same messages as lib/domain/taskRules.js readinessProblem: Scheduled needs a date and a team leader, design Assigned needs a designer. */
-const readiness = (t, to) => {
-	if (to === 'Scheduled' && ['install', 'fabrication'].includes(t.task_type)) {
-		const noDate = !t.scheduled_date;
-		const noLead = !['External Install', 'Print Only'].includes(t.kind) && !t.assignees.some(([, r]) => r === 'lead');
-		if (noDate && noLead) return 'Set the scheduled date and add a team leader before scheduling this task.';
-		if (noDate) return 'Set the scheduled date before scheduling this task.';
-		if (noLead) return 'Add a team leader before scheduling this task.';
-	}
-	if (to === 'Assigned' && t.task_type === 'design' && t.assignees.length === 0) return 'Add the designer to this task before moving it to Assigned.';
-	return null;
-};
 /** Stage buttons, plus Close (Completed) for a manager on External Install or Print Only, as lib/domain/taskRules.js stageOptions. */
-const taskStages = (t) => { const out = S.nextStages(t.stage); if (isManager && t.task_type === 'install' && ['External Install', 'Print Only'].includes(t.kind) && ['Awaiting Scheduling', 'Scheduled', 'In Progress'].includes(t.stage) && !out.includes('Completed')) out.push('Completed'); return out; };
+// The real stage rules (lib/domain/stages.js, taskRules.js), by task type, role and whether I am on the task, as the server.
+const STAGES = createRequire(import.meta.url)('../../lib/domain/stages.js');
+const RULES = createRequire(import.meta.url)('../../lib/domain/taskRules.js');
+const SW = createRequire(import.meta.url)('../../lib/domain/swms.js');
+const links = (t) => t.assignees.map(([p, role]) => ({ person_id: p, assignee_role: role }));
+const taskStages = (t) => RULES.stageOptions(t, { roles, isAssignee: t.assignees.some(([p]) => p === ME) });
 const taskView = (t) => ({ ROWID: t.ROWID, job_id: t.job_id, parent_id: t.parent_id ?? null, parent_or_sub: t.parent_or_sub ?? null, task_type: t.task_type, name: t.name, kind: t.kind, stage: t.stage, quoted_hours: t.quoted_hours, booked_hours: t.booked_hours, scheduled_date: t.scheduled_date, required_finish: t.required_finish, description: t.description, notes: t.notes ?? '', swms_id: t.swms_id, sub_stage: t.sub_stage ?? null, nextStages: taskStages(t) });
 const mine = (t) => t.assignees.some(([p]) => p === ME);
 const myTasks = () => S.tasks.filter((t) => isOpen(t) && (isManager ? mine(t) || false : mine(t)));
@@ -251,13 +249,13 @@ const routes = [
 	['GET', /^\/tasks\/(\d+)\/checklist\/next$/, (m) => { const t = taskById(m[1]); const my = S.checklists.filter((c) => c.taskId === m[1] && c.assigneeId === ME); const pre = my.find((c) => c.phase === 'pre'); const post = my.find((c) => c.phase === 'post'); const skip = t && t.kind === 'Workshop'; for (const [phase, c] of skip ? [['post', post]] : [['pre', pre], ['post', post]]) { if (c && c.status === 'Completed') continue; return c ? { phase, action: 'continue', checklistId: c.id, next: checklistView(c).next } : { phase, action: 'start', checklistId: null, next: null }; } return { phase: null, action: 'done', checklistId: null, next: null }; }],
 	['GET', /^\/tasks\/(\d+)\/checklists$/, (m) => ({ items: S.checklists.filter((c) => c.taskId === m[1]).map((c) => ({ id: c.id, phase: c.phase, status: c.status, assigneeId: c.assigneeId, role: c.role, hours: c.hours })) })],
 	['POST', /^\/tasks\/(\d+)\/checklists$/, (m, _, b) => { const c = { id: id(), taskId: m[1], phase: b.phase, status: 'In Progress', assigneeId: ME, role: 'lead', hours: null, answers: {} }; S.checklists.push(c); return checklistView(c); }],
-	['POST', /^\/tasks\/(\d+)\/transition$/, (m, _, b) => { const t = taskById(m[1]); const notReady = readiness(t, b.to); if (notReady) throw Object.assign(new Error(notReady), { status: 409 }); const reset = (t.stage === 'Scheduled' && b.to === 'Awaiting Scheduling') || (t.stage === 'Assigned' && b.to === 'To be Assigned'); if (!b.comment && (reset || ['Rejected', 'Reopen', 'On Hold', 'Cancelled', 'Complete - Not Used'].includes(b.to))) throw Object.assign(new Error(reset ? 'A comment is required to reset the assignment' : `A comment is required to move a task to "${b.to}"`), { status: 400 }); if (['Cancelled', 'Complete - Not Used'].includes(b.to) || reset) t.assignees = []; if (b.to === 'Cancelled') { t.scheduled_date = null; t.quoted_hours = 0; } t.stage = b.to; return { task: taskView(t) }; }],
+	['POST', /^\/tasks\/(\d+)\/transition$/, (m, _, b) => { const t = taskById(m[1]); const chk = STAGES.checkTransition(t.task_type, t.stage, b.to, { roles, isAssignee: t.assignees.some(([p]) => p === ME) }); if (!chk.ok) throw Object.assign(new Error(chk.reason), { status: chk.code === 'not_allowed' ? 403 : 409 }); const notReady = RULES.readinessProblem(t, b.to, links(t)); if (t.task_type === 'design' && b.to === 'Approved & Completed' && !(Number(t.booked_hours) > 0)) throw Object.assign(new Error('Book hours on this design task before it can be completed.'), { status: 409 }); /* DES-2, as lib/services/tasks.js */ if (notReady) throw Object.assign(new Error(notReady), { status: 409 }); const reset = (t.stage === 'Scheduled' && b.to === 'Awaiting Scheduling') || (t.stage === 'Assigned' && b.to === 'To be Assigned'); if (!b.comment && (reset || ['Rejected', 'Reopen', 'On Hold', 'Cancelled', 'Complete - Not Used'].includes(b.to))) throw Object.assign(new Error(reset ? 'A comment is required to reset the assignment' : `A comment is required to move a task to "${b.to}"`), { status: 400 }); if (['Cancelled', 'Complete - Not Used'].includes(b.to) || reset) t.assignees = []; if (b.to === 'Cancelled') { t.scheduled_date = null; t.quoted_hours = 0; } taskMoves.push({ taskId: t.ROWID, at: now(), from: t.stage, to: b.to, comment: b.comment || null, by: S.nameOf(ME) }); t.stage = b.to; if (b.to === 'Scheduled' && !t.swms_id && SW.needsSwms(t.task_type, t.kind)) { const sw = { id: id(), jobId: t.job_id, taskId: t.ROWID, status: 'Created', pcbu: { Name: 'Visual Exposure Pty Ltd' }, siteAddress: '', ppe: [], tasks: [], declarations: [], signoff: {} }; S.swms.push(sw); t.swms_id = sw.id; } /* SW-1: an install task gets its SWMS */ const job = jobById(t.job_id); if (job) job.stage = ROLLUP.jobStageFor(job.stage, S.tasks.filter((x) => x.job_id === job.ROWID).map((x) => x.stage)); /* the job rollup, as the server */ return { task: taskView(t) }; }],
 	['POST', /^\/tasks\/(\d+)\/assignees$/, (m, _, b) => { const t = taskById(m[1]); t.assignees.push([b.person_id, b.role]); return { ok: true }; }],
 	['DELETE', /^\/tasks\/(\d+)\/assignees\/(\d+)$/, (m) => { const t = taskById(m[1]); t.assignees = t.assignees.filter(([p]) => p !== m[2]); return { removed: true }; }],
 	['POST', /^\/tasks\/(\d+)\/hours$/, (m, _, b) => { const t = taskById(m[1]); t.booked_hours = Number(t.booked_hours || 0) + Number(b.hours || 0); return { entry: { hours: b.hours }, task: { bookedHours: t.booked_hours } }; }],
 	['POST', /^\/tasks\/(\d+)\/ratings$/, () => ({ ok: true })],
 	['POST', /^\/tasks\/(\d+)\/subtasks$/, (m, _, b) => { const p = taskById(m[1]); const t = { ...p, ROWID: id(), name: b.name, stage: 'Awaiting Scheduling', assignees: [], swms_id: undefined }; S.tasks.push(t); return { task: taskView(t) }; }],
-	['GET', /^\/tasks\/(\d+)\/history$/, (m) => { const t = taskById(m[1]); return { items: [{ at: now(), from: 'Awaiting Scheduling', to: t ? t.stage : 'Scheduled', comment: null, by: S.nameOf(ME) }], count: 1 }; }],
+	['GET', /^\/tasks\/(\d+)\/history$/, (m) => { const t = taskById(m[1]); const mine = taskMoves.filter((h) => h.taskId === m[1]).reverse(); const items = mine.length ? mine : [{ at: now(), from: 'Awaiting Scheduling', to: t ? t.stage : 'Scheduled', comment: null, by: S.nameOf(ME) }]; return { items, count: items.length }; }],
 	['GET', /^\/tasks\/(\d+)$/, (m) => { const t = taskById(m[1]) || S.tasks[0]; return { task: taskView(t), assignees: t.assignees.map(([p, role], i) => ({ linkId: `${t.ROWID}-${i}`, personId: p, role, name: S.nameOf(p) })), nextStages: taskStages(t) }; }],
 	['PATCH', /^\/tasks\/(\d+)$/, (m, _, b) => { const t = taskById(m[1]); notChanged(t, b, 'task'); patch(t, b, ['scheduled_date', 'required_finish', 'quoted_hours', 'description', 'name', 'notes']); return { task: taskView(t) }; }],
 	['GET', /^\/tasks$/, (_, q) => {
@@ -375,6 +373,9 @@ const routes = [
 	['PATCH', /^\/locations\/(\d+)$/, (m, _, b) => { const l = S.locations.find((x) => x.id === m[1]); if (!l) throw Object.assign(new Error('Workshop location not found'), { status: 404 }); if (b.name !== undefined) l.name = b.name; if (b.description !== undefined) l.description = b.description; if (b.supervisor_id !== undefined) { l.supervisorId = b.supervisor_id; l.supervisorName = b.supervisor_id ? S.nameOf(b.supervisor_id) : null; } return { item: l }; }],
 	// The sample devices carry names; the person id is found by name, as the server returns it (EQP-4 workers view).
 	['GET', /^\/devices$/, () => list(S.devices.map((d) => ({ ...d, personId: (S.people.find((p) => `${p.first_name} ${p.last_name ?? ''}`.trim() === d.personName) || {}).ROWID || null })))],
+	// Uploads: the link points back through the dev server (same origin); the PUT body is ignored.
+	['POST', /^\/files\/upload-url$/, (_, __, b) => { const f = { id: id(), entityType: b.entity_type, entityId: b.entity_id, name: b.file_name, mime: b.mime_type, size: b.size_bytes, at: now() }; S.files.push(f); return { file: f, uploadUrl: '/server/api/__upload/' + f.id, headers: {} }; }],
+	['POST', /^\/files\/(\d+)\/confirm$/, (m) => ({ file: S.files.find((f) => f.id === m[1]) })],
 	['GET', /^\/files$/, (_, q) => list(S.files.filter((f) => f.entityType === q.get('entity_type') && f.entityId === q.get('entity_id')))],
 	// admin
 	['POST', /^\/admin\/import\/(people|companies)$/, (m, _, b) => { const bad = []; let created = 0; (b.rows || []).forEach((r, i) => { const key = m[1] === 'people' ? r.first_name : r.name; if (!key) bad.push({ row: i + 1, reason: (m[1] === 'people' ? 'first_name' : 'name') + ': Required' }); else created += 1; }); return { created, skipped: bad }; }],
@@ -414,6 +415,7 @@ const server = http.createServer((req, res) => {
 		try { body = JSON.parse(Buffer.concat(chunks).toString() || '{}'); } catch { /* ignore */ }
 		const hit = routes.find(([m, re]) => m === req.method && re.test(path));
 		const send = (status, data) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(status < 400 ? { success: true, data } : { success: false, error: data })); };
+		if (req.method === 'POST' && path === '/__mock/role') return send(200, setRole(body.roles || 'admin', body.person));
 		if (hit) {
 			try { return send(200, hit[2](path.match(hit[1]), url.searchParams, body)); } catch (err) { console.log('mock error on', req.method, path, err.message); return send(err.status || 500, { code: 'mock_error', message: err.message }); }
 		}
