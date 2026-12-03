@@ -33,7 +33,7 @@ test('seeded compliance types are valid and the seed can be repeated', async () 
 	await rejects(compliance.seedComplianceTypes(w.as(['project_manager'])), 403);
 });
 
-test('people: managers list them and never see pay rates; only admins create or edit', async () => {
+test('people: managers list, add and edit them (Creator Employee_Database) but never see or set pay rates; crew cannot', async () => {
 	const w = makeWorld();
 	w.db.people[0].hourly_rate = 40;
 	w.db.people[0].profile_private = 'secret';
@@ -43,15 +43,21 @@ test('people: managers list them and never see pay rates; only admins create or 
 	assert.equal('profile_private' in seen, false);
 	assert.equal((await people.listPeople(w.ctx)).items[0].hourly_rate, 40, 'admin sees the rate');
 
-	await rejects(people.createPerson(pm, { first_name: 'X' }), 403);
+	await rejects(people.createPerson(pm, { first_name: 'X', hourly_rate: 30 }), 403);
+	await rejects(people.createPerson(pm, { first_name: 'X', roles: ['installer'] }), 403);
+	assert.ok((await people.createPerson(pm, { first_name: 'Pm-made' })).person, 'a manager adds a person');
+	await rejects(people.createPerson(w.as(['second_ic']), { first_name: 'X' }), 403);
 	await rejects(people.listPeople(w.as(['installer'])), 403);
+	await rejects(people.listPeople(w.as(['viewer'])), 403);
 
 	const { person } = await people.createPerson(w.ctx, { first_name: 'Jo', email: 'Jo@Example.com', roles: ['installer'], hourly_rate: 35 });
 	assert.equal(w.db.people.find((p) => p.ROWID === person.ROWID).email, 'jo@example.com', 'email is lower-cased');
 	assert.equal(w.db.people.find((p) => p.ROWID === person.ROWID).roles, '["installer"]');
 	await rejects(people.createPerson(w.ctx, { first_name: 'Dup', email: 'jo@example.com' }), 409, 'email_in_use');
 	await rejects(people.createPerson(w.ctx, { first_name: 'Bad', roles: ['boss'] }), 400);
-	await rejects(people.updatePerson(pm, person.ROWID, { job_title: 'x' }), 403);
+	assert.equal((await people.updatePerson(pm, person.ROWID, { job_title: 'Lead' })).person.job_title, 'Lead');
+	await rejects(people.updatePerson(pm, person.ROWID, { hourly_rate: 50 }), 403);
+	await rejects(people.updatePerson(pm, person.ROWID, { is_active: false }), 403);
 	const u = await people.updatePerson(w.ctx, person.ROWID, { is_active: false, job_title: 'Installer' });
 	assert.equal(u.person.job_title, 'Installer');
 	assert.equal(u.person.is_active, false);
@@ -81,7 +87,7 @@ test('items: expiry is required for types that expire, dates are checked, status
 	assert.deepEqual(list.items.map((i) => i.referenceNo), ['WAH-1']);
 });
 
-test('crew see only their own items; managers see everyone', async () => {
+test('crew see, add and edit only their own items (Creator My Tickets); managers see everyone', async () => {
 	const w = makeWorld();
 	const type = addType(w);
 	await compliance.createItem(w.ctx, { type_id: type.ROWID, person_id: ME, expiry_date: '2027-01-01' });
@@ -94,7 +100,15 @@ test('crew see only their own items; managers see everyone', async () => {
 	assert.equal(mine.items.length, 1);
 	assert.equal(mine.items[0].personId, ME);
 	await rejects(compliance.listItems(w.as(['installer'], ME), { person_id: '105747000000900003' }), 404);
-	await rejects(compliance.createItem(w.as(['installer'], ME), { type_id: type.ROWID, person_id: ME, expiry_date: '2027-01-01' }), 403);
+	const crew = w.as(['installer'], ME);
+	const added = await compliance.createItem(crew, { type_id: type.ROWID, expiry_date: '2027-03-01' });
+	assert.equal(added.item.personId, ME, 'their own when no person is given');
+	await rejects(compliance.createItem(crew, { type_id: type.ROWID, person_id: '105747000000900003', expiry_date: '2027-01-01' }), 403);
+	assert.equal((await compliance.updateItem(crew, added.item.id, { reference_no: 'WC-1' })).item.referenceNo, 'WC-1');
+	await rejects(compliance.updateItem(crew, added.item.id, { is_active: false }), 403);
+	const other = w.db.citems.find((c) => c.person_id === '105747000000900003');
+	await rejects(compliance.updateItem(crew, other.ROWID, { reference_no: 'x' }), 404);
+	await rejects(compliance.createItem(w.as(['viewer']), { type_id: type.ROWID, person_id: ME, expiry_date: '2027-01-01' }), 403);
 });
 
 test('renewing (a new expiry date) restarts the reminders', async () => {

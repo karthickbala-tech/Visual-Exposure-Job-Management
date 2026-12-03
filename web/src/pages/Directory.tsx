@@ -56,14 +56,19 @@ const SITE_WIDTHS = gridWidths(SITE_COLUMNS);
 /** Companies (subcontractors, suppliers, clients) and the sites jobs are done at. The Show section in the panel picks the table. */
 export function Directory() {
 	const me = useMe();
-	const canWrite = (me.data?.roles ?? []).some((r) => ['admin', 'project_manager', 'install_coordinator'].includes(r));
+	const perms = me.data?.permissions;
+	const canWrite = !!perms?.editCompanies; // the server decides for real
+	const canWriteSites = !!perms?.editSites;
 	const canRates = (me.data?.roles ?? []).some((r) => RATE_ROLES.includes(r));
-	const [tab, setTab] = useState<'companies' | 'sites'>('companies');
+	// The Creator 2 IC profile has sites but no Companies: open on Sites and offer only that.
+	const seesCompanies = perms?.viewCompanies !== false;
+	const [picked, setTab] = useState<'companies' | 'sites'>('companies');
+	const tab = seesCompanies ? picked : 'sites';
 	const [panelOpen, setPanelOpen] = useState(false);
 	const companiesGrid = useGridLayout('ve.grid.companies', COMPANY_WIDTHS);
 	const sitesGrid = useGridLayout('ve.grid.sites', SITE_WIDTHS);
 	const grid = tab === 'companies' ? companiesGrid : sitesGrid;
-	const chips: ActiveChip[] = tab === 'sites' ? [{ key: 'view', label: 'View: Sites', onRemove: () => setTab('companies') }] : [];
+	const chips: ActiveChip[] = tab === 'sites' && seesCompanies ? [{ key: 'view', label: 'View: Sites', onRemove: () => setTab('companies') }] : [];
 
 	return (
 		<>
@@ -92,7 +97,7 @@ export function Directory() {
 				panelBody={(
 					<PanelSection title="Show" summary={tab === 'companies' ? 'Companies' : 'Sites'} defaultOpen>
 						<div className="lt-views" role="radiogroup" aria-label="Views">
-							{(['companies', 'sites'] as const).map((t) => (
+							{(seesCompanies ? (['companies', 'sites'] as const) : (['sites'] as const)).map((t) => (
 								<button key={t} type="button" role="radio" aria-checked={tab === t} className={'lt-view' + (tab === t ? ' is-on' : '')} onClick={() => setTab(t)}>
 									<span>{t === 'companies' ? 'Companies' : 'Sites'}</span>
 								</button>
@@ -104,7 +109,7 @@ export function Directory() {
 				onClearAll={() => setTab('companies')}
 			/>
 
-			{tab === 'companies' ? <Companies canWrite={canWrite} canRates={canRates} grid={companiesGrid} /> : <Sites canWrite={canWrite} grid={sitesGrid} />}
+			{tab === 'companies' ? <Companies canWrite={canWrite} canRates={canRates} grid={companiesGrid} /> : <Sites canWrite={canWriteSites} grid={sitesGrid} />}
 		</>
 	);
 }

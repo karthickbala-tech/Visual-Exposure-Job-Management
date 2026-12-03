@@ -182,7 +182,8 @@ test('SWMS list views (all, open, completed, mine) and the checklists report', a
 	assert.deepEqual(await names({ view: 'completed', mine: 'true' }, w.as(['project_manager'], CREW)), [], 'my completed');
 	assert.deepEqual(await names({}, w.as(['installer'], CREW)), ['Fit A'], 'crew only ever see theirs');
 	await rejects(reports.listSwms(w.ctx, { view: 'weird' }), 400);
-	await rejects(reports.listSwms(w.as(['viewer']), {}), 403);
+	assert.deepEqual(await names({}, w.as(['viewer'])), ['Fit A', 'Fit B'], 'the Read profile sees every SWMS');
+	assert.deepEqual(await names({}, w.as(['fab_worker'], ME)), [], 'other crew roles see only SWMS of their tasks');
 
 	w.db.checklists.push({ ROWID: 'c1', task_id: t1, assignee_id: CREW, phase: 'pre', checklist_status: 'Completed', assignee_role: 'lead' }, { ROWID: 'c2', task_id: t2, assignee_id: ME, phase: 'post', checklist_status: 'Not Completed', assignee_role: 'lead', hours: 4 });
 	const all = await reports.listChecklists(w.ctx, {});

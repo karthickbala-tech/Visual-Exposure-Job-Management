@@ -14,7 +14,6 @@ import type { GridColumn, GridLayout } from '../components/GridKit';
 import { todayIso } from '../lib/dates';
 import { addYears, validityYears } from '../lib/validity';
 import { roleLabel } from '../lib/roles';
-import { ROUTE_ROLES } from '../navConfig';
 
 const parseRoles = (v: unknown): string[] => {
 	try {
@@ -142,12 +141,12 @@ export function People() {
 	const navigate = useNavigate();
 	const me = useMe();
 	const q = usePeople(true);
-	// A second IC may list people but not their tickets (the server refuses compliance): the page works without them.
-	const seesTickets = !!me.data?.roles.some((r) => ROUTE_ROLES.compliance?.includes(r));
+	// A second IC may list people but sees only their own tickets: the tickets tabs are for those who manage compliance.
+	const seesTickets = !!me.data?.permissions.manageCompliance;
 	const items = useComplianceItems(undefined, seesTickets);
 	const tabs = seesTickets ? TABS : TABS.filter((t) => t.key === 've' || t.key === 'sub');
-	const companies = useCompanies();
-	const canAdd = me.data?.permissions.createJob ?? false; // managers; the server decides for real
+	const companies = useCompanies(!!me.data?.permissions.viewCompanies); // the Creator 2 IC profile has no Companies
+	const canAdd = me.data?.permissions.addPeople ?? false; // the server decides for real
 	const showRate = me.data?.roles.includes('admin') ?? false;
 	const [tab, setTab] = useState<Tab>('ve');
 	const [form, setForm] = useState<'record' | null>(null);

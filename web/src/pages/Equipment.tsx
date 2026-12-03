@@ -95,7 +95,7 @@ const countBy = (rows: { locationId: string | null }[]) => {
 /** Equipment register, chemicals with safety data sheet (SDS) links, and workshop locations. */
 export function Equipment() {
 	const me = useMe();
-	const canWrite = !!me.data?.permissions.createJob; // managers; the server decides for real
+	const canWrite = !!me.data?.permissions.addEquipment; // the server decides for real
 	const [tab, setTab] = useState<Tab>('equipment');
 	const eq = useEquipment();
 	const eqGrid = useGridLayout('ve.grid.equipment', EQ_WIDTHS);

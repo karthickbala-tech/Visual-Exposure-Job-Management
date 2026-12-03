@@ -60,7 +60,7 @@ test('swmsPdf and issuePdf return a PDF made through SmartBrowz; bad layout is 4
 	await rejects(printing.swmsPdf(w.ctx, swmsId), 503);
 	w.ctx.actor.app = { smartbrowz: () => ({ convertToPdf: async () => { throw new Error('boom'); } }) };
 	await rejects(printing.swmsPdf(w.ctx, swmsId), 502);
-	await rejects(printing.swmsPdf(w.as(['viewer']), swmsId), 403);
+	await rejects(printing.swmsPdf(w.as(['fab_worker']), swmsId), 404);
 });
 
 test('the PDF can come back as a stream, as the real SDK does, and is read into one file', async () => {

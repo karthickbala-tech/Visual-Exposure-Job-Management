@@ -29,29 +29,31 @@ const WIDTHS = gridWidths(COLUMNS);
 /** Tickets, inductions and documents with their expiry, soonest first. Crew see only their own. */
 export function Compliance() {
 	const me = useMe();
-	const canAdd = !!me.data?.permissions.createJob; // managers; the server decides for real
-	const own = me.isSuccess && !canAdd; // crew: only their own records
+	const canManage = !!me.data?.permissions.manageCompliance; // managers; the server decides for real
+	const own = me.isSuccess && !canManage; // crew: only their own records
+	// Creator "My Tickets" / "My Inductions": crew add their own; the server files it under them.
+	const canAdd = canManage || (own && !!me.data?.permissions.addOwnCompliance);
 	const [status, setStatus] = useState('');
 	const [panelOpen, setPanelOpen] = useState(false);
 	const [draftStatus, setDraftStatus] = useState('');
 	const grid = useGridLayout('ve.grid.compliance', WIDTHS);
 	const [activeOnly, setActiveOnly] = useState(true);
-	const dash = useComplianceDashboard(activeOnly, canAdd);
+	const dash = useComplianceDashboard(activeOnly, canManage);
 	// One request for every record; the status chips filter here (the server applied the same filter to the same rows), so
 	// switching chips costs nothing, and People shares this query.
 	const items = useComplianceItems();
 	const shown = useMemo(() => (items.data ? (status ? items.data.items.filter((i) => i.status === status) : items.data.items) : []), [items.data, status]);
 	const types = useComplianceTypes();
-	const people = usePeople(canAdd);
+	const people = usePeople(canManage);
 	const create = useCreateCompliance();
 	const { notify } = useToast();
 	const [open, setOpen] = useState(false);
 	const [forCompany, setForCompany] = useState(false); // a company document belongs to a company; tickets and inductions to a person
-	const companies = useCompanies(canAdd && open && forCompany); // only the add form's company picker needs them
+	const companies = useCompanies(canManage && open && forCompany); // only the add form's company picker needs them
 	const [form, setForm] = useState(EMPTY);
 	const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm({ ...form, [k]: e.target.value });
 	const type = types.data?.items.find((t) => t.id === form.type_id);
-	const typeChoices = (types.data?.items ?? []).filter((t) => (t.kind === 'company_document') === forCompany);
+	const typeChoices = (types.data?.items ?? []).filter((t) => (t.kind === 'company_document') === (forCompany && canManage));
 	const searchActive = !!status;
 	const openPanel = () => { setDraftStatus(status); setPanelOpen(true); };
 	const applyPanel = () => { setStatus(draftStatus); setPanelOpen(false); };
@@ -65,7 +67,7 @@ export function Compliance() {
 			<PageHeader
 				eyebrow="Team"
 				title={own ? 'My tickets & inductions' : 'Compliance'}
-				subtitle={own ? 'Your tickets and inductions, with their expiry dates. Ask your manager to add or update one.' : 'Tickets, inductions and documents, with expiry dates and reminders.'}
+				subtitle={own ? (canAdd ? 'Your tickets and inductions, with their expiry dates. Add a new or renewed one here.' : 'Your tickets and inductions, with their expiry dates.') : 'Tickets, inductions and documents, with expiry dates and reminders.'}
 			>
 				<ListToolbarButtons
 					searchOpen={panelOpen}
@@ -83,12 +85,12 @@ export function Compliance() {
 				/>
 				{canAdd && !open && (
 					<button className="btn" onClick={() => setOpen(true)}>
-						<Plus size={16} aria-hidden="true" /> Add a ticket or document
+						<Plus size={16} aria-hidden="true" /> {own ? 'Add my ticket or induction' : 'Add a ticket or document'}
 					</button>
 				)}
 			</PageHeader>
 
-			{canAdd && dash.isSuccess && (
+			{canManage && dash.isSuccess && (
 				<>
 					<section className="kpis" aria-label="Expiry overview">
 						{(Object.entries(dash.data.counts) as [string, { overdue: number; today: number; expiring: number }][]).map(([kind, c]) => (
@@ -102,13 +104,13 @@ export function Compliance() {
 
 			<Card flush>
 				{canAdd && open && (
-					<Dialog title="Add a ticket or document" onClose={() => setOpen(false)}>
+					<Dialog title={own ? 'Add my ticket or induction' : 'Add a ticket or document'} onClose={() => setOpen(false)}>
 					<form
 						className="inline-form"
 						onSubmit={(e) => {
 							e.preventDefault();
 							create.mutate(
-								{ ...(forCompany ? { company_id: form.company_id } : { person_id: form.person_id }), type_id: form.type_id, reference_no: form.reference_no || undefined, expiry_date: form.expiry_date || undefined },
+								{ ...(own ? {} : forCompany ? { company_id: form.company_id } : { person_id: form.person_id }), type_id: form.type_id, reference_no: form.reference_no || undefined, expiry_date: form.expiry_date || undefined },
 								{
 									onSuccess: () => {
 										setOpen(false);
@@ -119,6 +121,7 @@ export function Compliance() {
 							);
 						}}
 					>
+						{!own && (<>
 						<div className="segmented" role="group" aria-label="This record is for" style={{ alignSelf: 'end' }}>
 							<button type="button" className={!forCompany ? 'on' : ''} aria-pressed={!forCompany} onClick={() => { setForCompany(false); setForm({ ...form, type_id: '' }); }}>Person</button>
 							<button type="button" className={forCompany ? 'on' : ''} aria-pressed={forCompany} onClick={() => { setForCompany(true); setForm({ ...form, type_id: '' }); }}>Company</button>
@@ -146,6 +149,7 @@ export function Compliance() {
 								</select>
 							</label>
 						)}
+						</>)}
 						<label>
 							<span className="toolbar__label">Type</span>
 							<select value={form.type_id} onChange={set('type_id')} required style={{ width: '100%' }}>

@@ -76,11 +76,13 @@ function History({ id }: { id: string }) {
 }
 
 /** The side panel: change status with the notes the rules ask for, assign, set the due date, add photos, see the history. */
-function QuickPanel({ issue, isManager, myId, onClose }: { issue: Who; isManager: boolean; myId: string; onClose: () => void }) {
+function QuickPanel({ issue, isManager, canEditOwn, myId, onClose }: { issue: Who; isManager: boolean; canEditOwn: boolean; myId: string; onClose: () => void }) {
 	const update = useUpdateIssue();
 	const deal = useCrmDeal();
-	const people = usePeople(true);
+	const people = usePeople(isManager);
 	const { notify } = useToast();
+	// Creator "My Reported Issues" (View, Edit): the reporter edits priority and notes; status and assignee stay with managers.
+	const ownEdit = !isManager && canEditOwn && !!myId && issue.reported_by_id === myId;
 	const [seen] = useState(issue); // the issue as this dialog first showed it
 	const [status, setStatus] = useState(issue.issue_status);
 	const [nextStep, setNextStep] = useState(issue.next_step ?? '');
@@ -152,6 +154,22 @@ function QuickPanel({ issue, isManager, myId, onClose }: { issue: Who; isManager
 						<a className="btn btn-ghost" href={pdfUrl(`/issues/${issue.ROWID}/pdf?layout=full`)} target="_blank" rel="noreferrer"><FileDown size={14} aria-hidden="true" /> PDF</a>
 					</div>
 				</div>
+			) : ownEdit ? (
+				<div className="form-grid">
+					<p style={{ gridColumn: '1 / -1' }}><Chip status={issue.issue_status} /></p>
+					<label><span className="toolbar__label">Priority</span><select value={priority} onChange={(e) => setPriority(e.target.value)}>{PRIORITIES.map((p) => <option key={p}>{p}</option>)}</select></label>
+					<label style={{ gridColumn: '1 / -1' }}><span className="toolbar__label">Next Steps/Notes</span><textarea rows={2} value={nextStep} maxLength={9000} onChange={(e) => setNextStep(e.target.value)} /></label>
+					{civic && (
+						<>
+							<label><span className="toolbar__label">Location *</span><input value={site} maxLength={150} onChange={(e) => setSite(e.target.value)} /></label>
+							<label><span className="toolbar__label">Direction *</span><select value={face} onChange={(e) => setFace(e.target.value)}><option value="">Choose…</option>{DIRECTIONS.map((x) => <option key={x}>{x}</option>)}</select></label>
+						</>
+					)}
+					{problem && <p role="alert" style={{ gridColumn: '1 / -1' }}>{problem}</p>}
+					<div className="actions" style={{ gridColumn: '1 / -1' }}>
+						<button className="btn" onClick={save} disabled={update.isPending || !!problem}>{update.isPending ? 'Saving…' : 'Save'}</button>
+					</div>
+				</div>
 			) : (
 				<>
 					<p><Chip status={issue.issue_status} /></p>
@@ -191,7 +209,8 @@ export function Issues() {
 	const [panelOpen, setPanelOpen] = useState(false);
 	const [draft, setDraft] = useState<Draft>(emptyDraft);
 	const grid = useGridLayout('ve.grid.issues', LIST_WIDTHS);
-	const isManager = !!me.data?.permissions.editJob; // the server decides for real
+	const isManager = !!me.data?.permissions.manageIssues; // the server decides for real
+	const canEditOwn = !!me.data?.permissions.editOwnIssues;
 	const myId = me.data?.person ? String(me.data.person.ROWID) : '';
 
 	const nameOf = useMemo(() => {
@@ -338,7 +357,7 @@ export function Issues() {
 				{issues.isSuccess && layout === 'list' && <GridStatusBar text={`Showing ${shown.length} of ${all.length}`} />}
 			</Card>
 
-			{current && <QuickPanel key={current.ROWID} issue={current} isManager={isManager} myId={myId} onClose={() => setSelected(null)} />}
+			{current && <QuickPanel key={current.ROWID} issue={current} isManager={isManager} canEditOwn={canEditOwn} myId={myId} onClose={() => setSelected(null)} />}
 		</>
 	);
 }

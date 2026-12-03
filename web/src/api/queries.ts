@@ -5,7 +5,23 @@ import type { JobTabCounts, SignGroup, IntegrationStatus, MdmSyncResult, Company
 export interface Me {
 	user: { id: string; email: string; firstName: string; lastName: string };
 	roles: string[];
-	permissions: { createJob: boolean; editJob: boolean; deleteJob: boolean; createTask: boolean; assignPeople: boolean };
+	permissions: {
+		createJob: boolean;
+		editJob: boolean;
+		deleteJob: boolean;
+		createTask: boolean;
+		assignPeople: boolean;
+		viewCompanies?: boolean;
+		editCompanies?: boolean;
+		editSites?: boolean;
+		addEquipment?: boolean;
+		editEquipment?: boolean;
+		manageCompliance?: boolean;
+		addOwnCompliance?: boolean;
+		manageIssues?: boolean;
+		editOwnIssues?: boolean;
+		addPeople?: boolean;
+	};
 	/** The caller's person row (null for an account with no person record). */
 	person: ({ ROWID: string } & Record<string, unknown>) | null;
 }

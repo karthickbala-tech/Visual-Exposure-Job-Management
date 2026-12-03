@@ -81,3 +81,19 @@ test('a checklist answer that flags a problem raises one issue, even if complete
 	assert.equal(again.raisedIssues.length, 0);
 	assert.equal(w.db.issues.length, 1, 'no duplicate');
 });
+
+test('crew and contractors report and edit their own issues (Creator My Reported Issues); status, assignee and owner stay with managers', async () => {
+	const w = makeWorld();
+	for (const role of ['installer', 'contractor']) {
+		const crew = w.as([role], CREW);
+		const { issue } = await issues.createIssue(crew, { subject: `Loose panel ${role}`, department: 'Install' });
+		const id = String(issue.ROWID);
+		const u = await issues.updateIssue(crew, id, { description: 'Bolt missing on the left side', issue_priority: 'High' });
+		assert.equal(u.issue.description, 'Bolt missing on the left side');
+		await rejects(issues.updateIssue(crew, id, { issue_status: 'Completed' }), 403);
+		await rejects(issues.updateIssue(crew, id, { assigned_to_id: CREW }), 403);
+		// Someone else's issue stays out of reach.
+		await rejects(issues.updateIssue(w.as([role], '105747000000900009'), id, { description: 'x' }), 404);
+	}
+	await rejects(issues.createIssue(w.as(['viewer']), { subject: 'x', department: 'Install' }), 403);
+});

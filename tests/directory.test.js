@@ -27,8 +27,11 @@ test('sites: address is stored as one object and edits keep the other parts', as
 	assert.equal(s.item.address, '1 Dock Rd, Docklands, VIC, 3008');
 	const u = await dir.updateSite(w.ctx, s.item.id, { suburb: 'Southbank' });
 	assert.equal(u.item.address, '1 Dock Rd, Southbank, VIC, 3008');
-	await rejects(dir.createSite(w.as(['fab_manager']), { name: 'x' }), 403);
-	assert.equal((await dir.listSites(w.as(['fab_manager']))).items.length, 1);
+	// Creator: Fabrication Manager and 2 IC add and edit sites; the Read profile only reads them.
+	assert.ok((await dir.createSite(w.as(['fab_manager']), { name: 'Fab site' })).item);
+	assert.ok((await dir.createSite(w.as(['second_ic']), { name: 'IC site' })).item);
+	await rejects(dir.createSite(w.as(['viewer']), { name: 'x' }), 403);
+	assert.equal((await dir.listSites(w.as(['viewer']))).items.length, 3);
 });
 
 test('signs belong to a job: created, listed, edited; unknown job is a 404', async () => {

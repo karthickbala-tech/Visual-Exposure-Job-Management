@@ -4,18 +4,20 @@ import type { LucideIcon } from 'lucide-react';
 /** Roles that may open each screen. Only for showing menus and a friendly "No access" page: the server enforces access regardless. */
 export const MANAGERS = ['admin', 'project_manager', 'fab_manager', 'install_coordinator'];
 export const OFFICE = [...MANAGERS, 'second_ic'];
+export const CREW = ['installer', 'fab_worker', 'workshop', 'designer', 'contractor'];
 export const ROUTE_ROLES: Record<string, string[] | undefined> = {
 	design: [...OFFICE, 'viewer'],
 	fabrication: [...OFFICE, 'fab_worker', 'workshop', 'viewer'],
 	installation: [...OFFICE, 'installer', 'viewer'],
 	// Fab variance lists fabrication tasks; crew see only their own, so an installer's page was always empty.
 	variance: [...OFFICE, 'fab_worker', 'workshop', 'viewer'],
-	// These three follow the server's permission matrix (lib/authz.js): the menu offered pages the server then refused.
-	hours: [...OFFICE, 'installer', 'fab_worker', 'workshop', 'designer', 'contractor'],
-	swms: [...MANAGERS, 'installer', 'contractor'],
-	compliance: [...MANAGERS, 'installer', 'fab_worker', 'workshop', 'designer', 'contractor'],
+	// These follow the server's permission matrix (lib/authz.js, from the Creator profiles): the menu must not offer pages the
+	// server refuses. The five crew roles share the Creator "Team Leader and Team Member" profile; the viewer is "Read".
+	hours: [...OFFICE, ...CREW],
+	swms: [...OFFICE, ...CREW, 'viewer'],
+	compliance: [...OFFICE, ...CREW, 'viewer'],
 	checklists: MANAGERS,
-	equipment: [...OFFICE, 'workshop', 'fab_worker'],
+	equipment: [...OFFICE, 'workshop', 'fab_worker', 'viewer'],
 	directory: [...OFFICE, 'viewer'],
 	people: OFFICE,
 	devices: MANAGERS,
