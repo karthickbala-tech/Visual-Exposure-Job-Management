@@ -79,6 +79,7 @@ Free plan: each page load and save costs requests (`docs/REQUEST_BUDGET.md`), an
 - [ ] Export CSV downloads the list as shown.
 - [ ] Job page: signs panel (add, edit), quotes panel (Sync quotes from CRM), files panel, location map, three task tables grouped by parent.
 - [ ] Stage buttons: Put on hold, Resume, Cancel, Reopen (admin), Close (at 100%).
+- [ ] Stage field: Add job and Edit job both list all six stages (Preparation, In Progress, Completed, Completed - Closed, On Hold, Cancelled). On Edit job the button rules apply: Completed or Completed - Closed refused until every task is finished, Cancelled refused with an open task, only admin moves a job out of Cancelled or Completed - Closed; each change is in the job history and sent to the CRM deal; Completed - Closed sends the closure email once.
 
 ### C3. Tasks
 - [ ] Task board: Design, Fabrication, Install; List / Board switch; design cards red when late (DES-3); filters.

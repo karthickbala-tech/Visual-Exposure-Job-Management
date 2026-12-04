@@ -19,8 +19,10 @@ test('JOB-7/8: edits keep name and expected finish; deal link and created date a
 	await rejects(jobs.updateJob(pm, id, { created_date: '2026-01-01' }), 403);
 	const out = await jobs.updateJob(w.ctx, id, { crm_deal_id: '123', created_date: '2026-01-01' });
 	assert.equal(out.job.crm_deal_id, '123');
-	const ignored = await jobs.updateJob(w.ctx, id, { stage: 'Completed', percent_job: 100 });
-	assert.equal(ignored.job.stage, 'Preparation', 'rollup fields and stage are read-only here');
+	// The stage can be chosen on Edit job, with the Close job rule: a job with no tasks cannot be Completed. Rollup fields stay read-only.
+	await rejects(jobs.updateJob(w.ctx, id, { stage: 'Completed' }), 409, 'cannot_close');
+	const ignored = await jobs.updateJob(w.ctx, id, { percent_job: 100 });
+	assert.equal(ignored.job.stage, 'Preparation');
 	assert.equal(w.db.jobs.find((j) => String(j.ROWID) === id).percent_job, 0);
 
 	const bare = String((await jobs.createJob(w.ctx, { name: 'No finish' })).job.ROWID);

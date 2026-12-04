@@ -95,7 +95,7 @@ test('job form fields: a manager picks the starting stage; the system fields are
 	assert.equal(got.job.close_triggered, true);
 	assert.deepEqual(got.locations, []);
 	const kept = await jobs.updateJob(admin, a.job.ROWID, { stage: 'On Hold', description: 'd', expected_finish: '2026-12-31', server_path: 'S:x' });
-	assert.equal(kept.job.stage, 'Preparation', 'the stage is not editable after creation');
+	assert.equal(kept.job.stage, 'On Hold', 'Edit job can choose the stage too (same rules as the stage buttons)');
 });
 
 test('labour cost is split by the task cost type (Parent and Fab), per trade', () => {

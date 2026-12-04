@@ -6,12 +6,12 @@ import { api } from '../api/client';
 import { usePeople } from '../api/queries';
 import { num } from '../api/types';
 import type { Job } from '../api/types';
-import { Chip } from './Chip';
 import { Field, FormPage, ReadOnlyField } from './FormKit';
 import { useToast } from './toast';
 import { editDiff } from '../lib/editDiff';
 
-const STAGES_AT_START = ['Preparation', 'In Progress', 'On Hold'];
+/** The six job stages (lib/config.js JOB_STAGES), all offered when a job is created. After that the stage follows the tasks and the job page's stage buttons. */
+const JOB_STAGES = ['Preparation', 'In Progress', 'Completed', 'Completed - Closed', 'On Hold', 'Cancelled'];
 const d10 = (v?: string | null) => (v ?? '').slice(0, 10);
 /** Catalyst gives "2026-11-10 14:30:00"; the datetime-local box wants "2026-11-10T14:30". */
 const dt16 = (v?: string | null) => (v ? v.replace(' ', 'T').slice(0, 16) : '');
@@ -89,7 +89,7 @@ export function JobForm({ job, isAdmin }: { job?: Job; isAdmin: boolean }) {
 		const body: Record<string, unknown> = { name: f.name.trim(), description: f.description.trim() };
 		for (const k of ['required_fab_finish', 'expected_finish', 'agreed_fab_finish', 'pm_id', 'fab_manager_id', 'quote_ref'] as const) if (f[k] || editing) body[k] = f[k];
 		if (f.server_path.trim() || editing) body.server_path = f.server_path.trim();
-		if (!editing && f.stage !== 'Preparation') body.stage = f.stage;
+		if (editing ? f.stage !== job?.stage : f.stage !== 'Preparation') body.stage = f.stage;
 		if (!editing || f.crm_deal_id !== (job?.crm_deal_id ?? '')) if (f.crm_deal_id.trim()) body.crm_deal_id = f.crm_deal_id.trim();
 		if (isAdmin) {
 			const was = blank(job);
@@ -128,11 +128,9 @@ export function JobForm({ job, isAdmin }: { job?: Job; isAdmin: boolean }) {
 			<section className="job-form" aria-label="Job details">
 				<div className="job-form__col">
 					<Field label="Job Name" required htmlFor="jf-name"><input id="jf-name" value={f.name} required maxLength={200} autoFocus onChange={(e) => set('name', e.target.value)} /></Field>
-					{editing ? (
-						<ReadOnlyField label="Stage" value={<Chip status={f.stage} />} hint="Worked out from the tasks." />
-					) : (
-						<Field label="Stage" htmlFor="jf-stage"><select id="jf-stage" value={f.stage} onChange={(e) => set('stage', e.target.value)}>{STAGES_AT_START.map((s) => <option key={s}>{s}</option>)}</select></Field>
-					)}
+					<Field label="Stage" htmlFor="jf-stage" hint={editing ? 'Same rules as the stage buttons: Completed needs every task finished, Cancelled no open task, and only an administrator reopens a cancelled or closed job.' : undefined}>
+						<select id="jf-stage" value={f.stage} onChange={(e) => set('stage', e.target.value)}>{JOB_STAGES.map((s) => <option key={s}>{s}</option>)}</select>
+					</Field>
 					<Field label="Description" htmlFor="jf-desc"><textarea id="jf-desc" rows={9} maxLength={9000} value={f.description} onChange={(e) => set('description', e.target.value)} /></Field>
 					{/* FSD section 2: purchases and profit fields are hidden from everyone but the administrator (JOB-9). */}
 					{isAdmin && (

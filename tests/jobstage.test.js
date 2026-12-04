@@ -105,3 +105,40 @@ test('who may move a job stage, and what the job page offers', async () => {
 	const pm = await jobs.changeJobStage(w.as(['project_manager']), jobId, { action: 'hold' });
 	assert.equal(pm.job.stage, 'On Hold');
 });
+
+// Edit job can choose any of the six stages, with the same checks and effects as the stage buttons.
+const MUST = { expected_finish: '2027-03-31', server_path: 'M:\Pylon' };
+test('edit job: stage chosen by hand, with the button rules', async () => {
+	const { w, jobId, taskId } = await setup(MUST);
+	const pm = w.as(['project_manager'], '105747000000900002');
+
+	const held = await jobs.updateJob(pm, jobId, { stage: 'On Hold' });
+	assert.equal(held.job.stage, 'On Hold');
+	assert.equal(lastDeal(w).Job_Stage, 'On Hold');
+	assert.ok(w.db.activity.some((a) => a.entity_type === 'job' && a.from_value === 'Preparation' && a.to_value === 'On Hold'));
+
+	await rejects(jobs.updateJob(pm, jobId, { stage: 'Cancelled' }), 409, 'tasks_open');
+	await rejects(jobs.updateJob(pm, jobId, { stage: 'Completed' }), 409, 'cannot_close');
+	await rejects(jobs.updateJob(pm, jobId, { stage: 'Completed - Closed' }), 409, 'cannot_close');
+	assert.equal(dbJob(w).stage, 'On Hold', 'a refused stage changes nothing');
+
+	// Every task finished: Completed - Closed by hand closes the job and sends the closure email once.
+	dbTask(w, taskId).stage = 'Completed';
+	const closed = await jobs.updateJob(pm, jobId, { stage: 'Completed - Closed', name: 'Pylon refresh (done)' });
+	assert.equal(closed.job.stage, 'Completed - Closed');
+	assert.equal(dbJob(w).name, 'Pylon refresh (done)', 'other fields save with the stage');
+	assert.equal(parseFlags(dbJob(w).flags).closure_email_sent, true);
+	assert.equal(w.published.filter((e) => e.type === 'job.closed').length, 1);
+	assert.equal(lastDeal(w).Job_Stage, 'Completed - Closed', 'the CRM deal is told, as Close job does');
+
+	// Only an administrator takes a job out of Completed - Closed; the closure email may then go again.
+	await rejects(jobs.updateJob(pm, jobId, { stage: 'In Progress' }), 403);
+	const reopened = await jobs.updateJob(w.ctx, jobId, { stage: 'In Progress' });
+	assert.equal(reopened.job.stage, 'In Progress');
+	assert.equal(parseFlags(dbJob(w).flags).closure_email_sent, false);
+
+	// The same stage again is not a change: nothing logged.
+	const before = w.db.activity.length;
+	await jobs.updateJob(pm, jobId, { stage: 'In Progress' });
+	assert.equal(w.db.activity.length, before);
+});
