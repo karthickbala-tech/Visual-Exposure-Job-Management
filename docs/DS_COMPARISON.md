@@ -1028,3 +1028,12 @@ Owner decisions: core work forms first (Jobs, Design Task, Fabrication Job, Inst
 - The equipment Add/Edit dialog follows DS Equipment_Register (section "Code") in DS order: Is Active, Equipment Name, Equipment Type, Workshop Locations, Auto Number and Tool Code (read-only, given when saved), Model, Serial Number, Tool Notes, Entered By, Purchase Date, Warranty Expiry Date. The app's own fields (Check every, Responsible, Status, Hired) follow.
 - The DS-only fields are kept in the item's existing `data` JSON (lib/services/registers.js EQUIPMENT_DS), so no new column. Each change is written to the equipment history under its DS label.
 - Not kept: Image (no equipment photos in the app) and Checklist Details (the maintenance checklists live on the Maintenance page).
+
+### 19.8 People (done)
+
+- The worker edit on the person page and Add a person follow DS Employee_Database in DS order: Active (administrators), Prefix, First and Last Name, Employer (the company, from the Companies1 directory; required), Staff or subcontractor (the app's kind), Job title, Worker Type (the nine DS types; required), Phone Number, VE Email Address (required), the manager flags, Hourly Rate (administrators only, required for them), then **Internal**: Role, Zoho CRM User ID, Worked_App_ID, Check the Edit, In MDM, and the app's Do not contact.
+- Project Manager, Fabrication Manager and Fabrication 2IC show from the person's roles (`project_manager`, `fab_manager`, `second_ic`); roles stay administrator-only. Trades Person is its own tick.
+- DS-only, kept in the new `person.ds_extra` column (lib/domain/dsExtra.js PERSON_FIELDS): Prefix, Worker Type, Trades Person, Role, Zoho CRM User ID, Check the Edit, Worked_App_ID. Sent to the screen as `ds`; the raw column is not.
+- Personal details (the encrypted profile, by role as before) now follow DS order: Personal Address, Sex, Date of Birth, Personal Email Address, Start Date, Cessation Date, Skills Etc, Emergency Contact. Sex is required in Creator; the app does not force it, as managers cannot see it.
+- The ratings card is titled Employee Rating, as the DS subform. Photo is not kept.
+- **New column on the Development `person` table (Catalyst MCP, 4 Dec): `ds_extra` (text). The AU project needs it.**

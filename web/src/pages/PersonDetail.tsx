@@ -3,7 +3,8 @@ import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Pencil, Plus } from 'lucide-react';
 import { usePortal, useRevealPortal, useSavePortal, useProfile, useSaveProfile, useUpdatePerson, usePerson, usePersonCompliance, useRatings } from '../api/more';
 import type { PersonFull } from '../api/more';
-import { useComplianceTypes, useCreateCompliance, useMe, useUpdateCompliance } from '../api/queries';
+import { useCompanies, useComplianceTypes, useCreateCompliance, useMe, useUpdateCompliance } from '../api/queries';
+import { DS_ROLES, PREFIXES, ROLE_FLAGS, WORKER_TYPES } from '../lib/personForm';
 import { ApiError } from '../api/client';
 import { Chip } from '../components/Chip';
 import { Dialog } from '../components/Dialog';
@@ -27,25 +28,44 @@ const stars = (n: number) => '★'.repeat(n) + '☆'.repeat(5 - n);
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const errText = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong');
 
-/** Edit one worker. The hourly rate and the Active tick are for administrators; the server checks that too. */
+/**
+ * Edit one worker, in DS Employee_Database order (docs/DS_COMPARISON.md, section 19.8). The hourly rate and the Active tick
+ * are for administrators, and roles (the Project Manager, Fabrication Manager and Fabrication 2IC ticks) are given by an
+ * administrator elsewhere; the server checks all of that too. Personal details are on their own card, by role.
+ */
 function EditWorker({ p, isAdmin, onClose }: { p: PersonFull; isAdmin: boolean; onClose: () => void }) {
 	const update = useUpdatePerson();
+	const companies = useCompanies();
 	const { notify } = useToast();
+	const ds = p.ds ?? {};
+	const roles = parseRoles(p.roles);
 	const [f, setF] = useState({
+		prefix: ds.prefix ?? '',
 		first_name: p.first_name,
 		last_name: p.last_name ?? '',
+		company_id: p.company_id ? String(p.company_id) : '',
 		person_kind: p.person_kind ?? 'staff',
 		job_title: p.job_title ?? '',
+		worker_type: ds.worker_type ?? '',
 		phone: p.phone ?? '',
 		email: p.email ?? '',
+		trades_person: ds.trades_person === true,
 		hourly_rate: p.hourly_rate !== undefined && p.hourly_rate !== null ? String(p.hourly_rate) : '',
 		is_active: p.is_active !== false,
-		do_not_contact: p.do_not_contact === true,
+		role: ds.role ?? '',
+		zoho_crm_user_id: ds.zoho_crm_user_id ?? '',
+		check_the_edit: ds.check_the_edit === true,
+		worked_app_id: ds.worked_app_id ?? '',
 		mdm_enabled: p.mdm_enabled === true,
+		do_not_contact: p.do_not_contact === true,
 	});
+	const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((s) => ({ ...s, [k]: v }));
 	const emailBad = !!f.email && !EMAIL.test(f.email);
 	const rate = f.hourly_rate === '' ? undefined : Number(f.hourly_rate);
 	const rateBad = rate !== undefined && (!Number.isFinite(rate) || rate < 0);
+	const appIdBad = !!f.worked_app_id && !/^\d+$/.test(f.worked_app_id.trim());
+	// Required as in Creator: name, Employer, Worker Type, VE Email Address, and (for an administrator) Hourly Rate.
+	const missing = !f.first_name.trim() || !f.company_id || !f.worker_type || !f.email.trim() || (isAdmin && rate === undefined);
 	return (
 		<form
 			className="inline-form"
@@ -56,38 +76,75 @@ function EditWorker({ p, isAdmin, onClose }: { p: PersonFull; isAdmin: boolean; 
 						id: p.ROWID,
 						first_name: f.first_name.trim(),
 						last_name: f.last_name.trim(),
+						company_id: f.company_id || undefined,
 						person_kind: f.person_kind,
 						job_title: f.job_title.trim(),
 						phone: f.phone.trim(),
 						...(f.email.trim() ? { email: f.email.trim() } : {}),
 						do_not_contact: f.do_not_contact,
 						mdm_enabled: f.mdm_enabled,
+						ds_extra: {
+							prefix: f.prefix || null,
+							worker_type: f.worker_type || null,
+							trades_person: f.trades_person,
+							role: f.role || null,
+							zoho_crm_user_id: f.zoho_crm_user_id.trim() || null,
+							check_the_edit: f.check_the_edit,
+							worked_app_id: f.worked_app_id.trim() || null,
+						},
 						...(isAdmin ? { hourly_rate: rate, is_active: f.is_active } : {}),
 					},
 					{ onSuccess: () => { notify('Worker saved'); onClose(); }, onError: (er) => notify(errText(er), 'error') },
 				);
 			}}
 		>
-			<label><span className="toolbar__label">First name *</span><input value={f.first_name} required maxLength={100} onChange={(e) => setF({ ...f, first_name: e.target.value })} /></label>
-			<label><span className="toolbar__label">Last name</span><input value={f.last_name} maxLength={100} onChange={(e) => setF({ ...f, last_name: e.target.value })} /></label>
-			<label style={{ flex: '0 1 170px' }}>
-				<span className="toolbar__label">Employer</span>
-				<select value={f.person_kind} onChange={(e) => setF({ ...f, person_kind: e.target.value })}><option value="staff">Visual Exposure</option><option value="subcontractor">Subcontractor</option></select>
+			{isAdmin && <label className="check" style={{ flexBasis: '100%' }}><input type="checkbox" checked={f.is_active} onChange={(e) => set('is_active', e.target.checked)} /> Active (untick when the worker leaves; records are kept)</label>}
+			<label style={{ flex: '0 1 110px' }}>
+				<span className="toolbar__label">Prefix</span>
+				<select value={f.prefix} onChange={(e) => set('prefix', e.target.value)}><option value="">None</option>{PREFIXES.map((o) => <option key={o}>{o}</option>)}</select>
 			</label>
-			<label><span className="toolbar__label">Job title</span><input value={f.job_title} maxLength={100} onChange={(e) => setF({ ...f, job_title: e.target.value })} /></label>
-			<label><span className="toolbar__label">Phone</span><input type="tel" value={f.phone} maxLength={30} onChange={(e) => setF({ ...f, phone: e.target.value })} /></label>
-			<label><span className="toolbar__label">Email</span><input type="email" value={f.email} maxLength={100} spellCheck={false} aria-invalid={emailBad} onChange={(e) => setF({ ...f, email: e.target.value })} /></label>
-			{isAdmin && (
-				<>
-					<label style={{ flex: '0 1 140px' }}><span className="toolbar__label">Hourly rate ($)</span><input type="number" min={0} max={1000} step="0.01" value={f.hourly_rate} aria-invalid={rateBad} onChange={(e) => setF({ ...f, hourly_rate: e.target.value })} /></label>
-					<label className="check" style={{ flex: '0 1 auto' }}><input type="checkbox" checked={f.is_active} onChange={(e) => setF({ ...f, is_active: e.target.checked })} /> Active (untick when the worker leaves; records are kept)</label>
-				</>
-			)}
-			<label className="check" style={{ flex: '0 1 auto' }}><input type="checkbox" checked={f.do_not_contact} onChange={(e) => setF({ ...f, do_not_contact: e.target.checked })} /> Do not contact (no compliance reminder emails to this person; managers still get them)</label>
-			<label className="check" style={{ flex: '0 1 auto' }}><input type="checkbox" checked={f.mdm_enabled} onChange={(e) => setF({ ...f, mdm_enabled: e.target.checked })} /> In MDM (their company phone or tablet is tracked in ManageEngine MDM and shown on Devices)</label>
-			<button className="btn" disabled={update.isPending || !f.first_name.trim() || emailBad || rateBad}>{update.isPending ? 'Saving…' : 'Save'}</button>
+			<label><span className="toolbar__label">First Name *</span><input value={f.first_name} required maxLength={100} onChange={(e) => set('first_name', e.target.value)} /></label>
+			<label><span className="toolbar__label">Last Name</span><input value={f.last_name} maxLength={100} onChange={(e) => set('last_name', e.target.value)} /></label>
+			<label>
+				<span className="toolbar__label">Employer *</span>
+				<select value={f.company_id} required onChange={(e) => set('company_id', e.target.value)}>
+					<option value="">Choose…</option>
+					{(companies.data?.items ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+				</select>
+			</label>
+			<label style={{ flex: '0 1 190px' }}>
+				<span className="toolbar__label">Staff or subcontractor</span>
+				<select value={f.person_kind} onChange={(e) => set('person_kind', e.target.value)}><option value="staff">Visual Exposure staff</option><option value="subcontractor">Subcontractor</option></select>
+			</label>
+			<label><span className="toolbar__label">Job title</span><input value={f.job_title} maxLength={100} onChange={(e) => set('job_title', e.target.value)} /></label>
+			<label>
+				<span className="toolbar__label">Worker Type *</span>
+				<select value={f.worker_type} required onChange={(e) => set('worker_type', e.target.value)}><option value="">Choose…</option>{WORKER_TYPES.map((o) => <option key={o}>{o}</option>)}</select>
+			</label>
+			<label><span className="toolbar__label">Phone Number</span><input type="tel" value={f.phone} maxLength={30} onChange={(e) => set('phone', e.target.value)} /></label>
+			<label><span className="toolbar__label">VE Email Address *</span><input type="email" value={f.email} required maxLength={100} spellCheck={false} aria-invalid={emailBad} onChange={(e) => set('email', e.target.value)} /></label>
+			<fieldset style={{ flexBasis: '100%', border: 0, padding: 0, margin: 0, display: 'flex', flexWrap: 'wrap', gap: '4px 16px' }}>
+				<legend className="toolbar__label">Manager flags (from the roles an administrator gives)</legend>
+				{ROLE_FLAGS.map(([key, label]) => <label key={key} className="check"><input type="checkbox" checked={roles.includes(key)} disabled /> {label}</label>)}
+				<label className="check"><input type="checkbox" checked={f.trades_person} onChange={(e) => set('trades_person', e.target.checked)} /> Trades Person</label>
+			</fieldset>
+			{isAdmin && <label style={{ flex: '0 1 140px' }}><span className="toolbar__label">Hourly Rate ($) *</span><input type="number" min={0} max={1000} step="0.01" value={f.hourly_rate} required aria-invalid={rateBad} onChange={(e) => set('hourly_rate', e.target.value)} /></label>}
+			<p className="muted" style={{ flexBasis: '100%', margin: 0 }}>Photo: not kept for people in the app. Personal Address, Sex, Date of Birth, Personal Email, Start and Cessation Date, Skills and Emergency Contact are on the Personal details card.</p>
+			<h3 className="toolbar__label" style={{ flexBasis: '100%', margin: '8px 0 0' }}>Internal</h3>
+			<label>
+				<span className="toolbar__label">Role</span>
+				<select value={f.role} onChange={(e) => set('role', e.target.value)}><option value="">None</option>{DS_ROLES.map((o) => <option key={o}>{o}</option>)}</select>
+			</label>
+			<label><span className="toolbar__label">Zoho CRM User ID</span><input value={f.zoho_crm_user_id} maxLength={100} spellCheck={false} onChange={(e) => set('zoho_crm_user_id', e.target.value)} /></label>
+			<label style={{ flex: '0 1 160px' }}><span className="toolbar__label">Worked_App_ID</span><input inputMode="numeric" value={f.worked_app_id} maxLength={30} aria-invalid={appIdBad} onChange={(e) => set('worked_app_id', e.target.value)} /></label>
+			<label className="check" style={{ flex: '0 1 auto' }}><input type="checkbox" checked={f.check_the_edit} onChange={(e) => set('check_the_edit', e.target.checked)} /> Check the Edit</label>
+			<label className="check" style={{ flex: '0 1 auto' }}><input type="checkbox" checked={f.mdm_enabled} onChange={(e) => set('mdm_enabled', e.target.checked)} /> In MDM (their company phone or tablet is tracked in ManageEngine MDM and shown on Devices)</label>
+			<label className="check" style={{ flex: '0 1 auto' }}><input type="checkbox" checked={f.do_not_contact} onChange={(e) => set('do_not_contact', e.target.checked)} /> Do not contact (no compliance reminder emails to this person; managers still get them)</label>
+			<button className="btn" disabled={update.isPending || missing || emailBad || rateBad || appIdBad}>{update.isPending ? 'Saving…' : 'Save'}</button>
 			<button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
 			{emailBad && <p role="alert">Enter a valid email address.</p>}
+			{appIdBad && <p role="alert">Worked_App_ID is a number.</p>}
+			{missing && !emailBad && <p className="muted" role="status" style={{ flexBasis: '100%', margin: 0 }}>Fill the fields marked * to save (as in Creator).</p>}
 		</form>
 	);
 }
@@ -281,6 +338,8 @@ export function PersonDetail() {
 	const isAdmin = !!me.data?.roles.includes('admin');
 	const [editing, setEditing] = useState(false);
 	const [adding, setAdding] = useState(false);
+	// The Employer name (and the edit's company list): one shared, cached list, only for the managers who may edit.
+	const companies = useCompanies(canEdit);
 	const [editRow, setEditRow] = useState<string | null>(null);
 
 	if (q.isPending) return <p role="status">Loading…</p>;
@@ -289,6 +348,8 @@ export function PersonDetail() {
 	if (q.error instanceof ApiError && q.error.status === 403) return <NoAccess what="other people's details" />;
 	if (q.isError) return <p role="alert">Could not load this person.</p>;
 	const p = q.data.person;
+	const ds = p.ds ?? {};
+	const companyName = p.company_id ? (companies.data?.items ?? []).find((c) => c.id === String(p.company_id))?.name ?? null : null;
 	const name = `${p.first_name} ${p.last_name ?? ''}`.trim();
 	const held = new Set((comp.data?.items ?? []).map((c) => c.typeId).filter(Boolean) as string[]);
 
@@ -306,19 +367,27 @@ export function PersonDetail() {
 				{editing && <EditWorker p={p} isAdmin={isAdmin} onClose={() => setEditing(false)} />}
 				{!editing && (
 					<dl className="facts">
-						<div className="fact"><dt>Email</dt><dd>{p.email ? <a href={`mailto:${p.email}`}>{p.email}</a> : '-'}</dd></div>
-						<div className="fact"><dt>Phone</dt><dd>{p.phone ? <a href={`tel:${p.phone.replace(/\s+/g, '')}`}>{p.phone}</a> : '-'}</dd></div>
+						{ds.prefix && <div className="fact"><dt>Prefix</dt><dd>{ds.prefix}</dd></div>}
+						<div className="fact"><dt>Employer</dt><dd>{companyName ?? '-'}</dd></div>
 						<div className="fact"><dt>Job title</dt><dd>{p.job_title || '-'}</dd></div>
+						<div className="fact"><dt>Worker Type</dt><dd>{ds.worker_type || '-'}</dd></div>
+						<div className="fact"><dt>Phone Number</dt><dd>{p.phone ? <a href={`tel:${p.phone.replace(/\s+/g, '')}`}>{p.phone}</a> : '-'}</dd></div>
+						<div className="fact"><dt>VE Email Address</dt><dd>{p.email ? <a href={`mailto:${p.email}`}>{p.email}</a> : '-'}</dd></div>
+						<div className="fact"><dt>Trades Person</dt><dd>{ds.trades_person ? 'Yes' : 'No'}</dd></div>
 						{p.do_not_contact && <div className="fact"><dt>Contact</dt><dd>Do not contact (no reminder emails)</dd></div>}
 						<div className="fact"><dt>In MDM</dt><dd>{p.mdm_enabled ? 'Yes (device tracked)' : 'No'}</dd></div>
 						<div className="fact"><dt>Roles</dt><dd>{parseRoles(p.roles).map(roleLabel).join(', ') || '-'}</dd></div>
-						{isAdmin && <div className="fact"><dt>Hourly rate</dt><dd>{p.hourly_rate ? `$${Number(p.hourly_rate).toFixed(2)}` : '-'}</dd></div>}
+						{isAdmin && <div className="fact"><dt>Hourly Rate</dt><dd>{p.hourly_rate ? `$${Number(p.hourly_rate).toFixed(2)}` : '-'}</dd></div>}
+						{ds.role && <div className="fact"><dt>Role (DS)</dt><dd>{ds.role}</dd></div>}
+						{ds.zoho_crm_user_id && <div className="fact"><dt>Zoho CRM User ID</dt><dd>{ds.zoho_crm_user_id}</dd></div>}
+						{ds.worked_app_id && <div className="fact"><dt>Worked_App_ID</dt><dd>{ds.worked_app_id}</dd></div>}
+						{ds.check_the_edit && <div className="fact"><dt>Check the Edit</dt><dd>Yes</dd></div>}
 					</dl>
 				)}
 			</Card>
 
 			<div className="grid-2">
-				<Card title="Rating from site managers">
+				<Card title="Employee Rating">
 					{ratings.isPending && <p role="status" className="muted">Loading…</p>}
 					{ratings.isError && <p role="alert">Could not load ratings.</p>}
 					{ratings.isSuccess && ratings.data.count === 0 && <p className="muted">No ratings yet.</p>}

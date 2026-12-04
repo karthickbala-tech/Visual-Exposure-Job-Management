@@ -334,12 +334,12 @@ const routes = [
 	['GET', /^\/roles$/, () => ({ items: S.ROLE_KEYS.map((key) => ({ key, label: ROLE_LABELS[key] })) })],
 	['GET', /^\/people\/(\d+)\/ratings$/, () => ({ items: [{ taskId: '2007', rating: 5, comment: 'Careful and on time', ratedAt: null }, { taskId: '2008', rating: 4, comment: '', ratedAt: null }, { taskId: '2003', rating: 5, comment: 'Great finish on the frames', ratedAt: null }], count: 3, average: 4.67 })],
 	// Personal details by role (lib/services/people.js getProfile): a few of the real fields, all editable for the admin here.
-	['GET', /^\/people\/(\d+)\/profile$/, (m) => ({ personId: m[1], fields: [['address', 'Address Line 1', 'text'], ['date_of_birth', 'Date of Birth', 'date'], ['personal_email', 'Personal Email Address', 'email']].map(([key, label, kind]) => ({ key, label, kind, value: (profiles[m[1]] || {})[key] ?? '', editable: isAdmin })) })],
+	['GET', /^\/people\/(\d+)\/profile$/, (m) => ({ personId: m[1], fields: [['address', 'Personal Address', 'text'], ['date_of_birth', 'Date of Birth', 'date'], ['personal_email', 'Personal Email Address', 'email']].map(([key, label, kind]) => ({ key, label, kind, value: (profiles[m[1]] || {})[key] ?? '', editable: isAdmin })) })],
 	['PATCH', /^\/people\/(\d+)\/profile$/, (m, _, b) => { profiles[m[1]] = { ...(profiles[m[1]] || {}), ...b }; return { personId: m[1], saved: Object.keys(b) }; }],
 	['GET', /^\/people\/(\d+)$/, (m) => ({ person: personRow(S.people.find((p) => p.ROWID === m[1]) || S.people[0]) })],
-	['PATCH', /^\/people\/(\d+)$/, (m, _, b) => { const p = S.people.find((x) => x.ROWID === m[1]); for (const k of ['first_name', 'last_name', 'email', 'phone', 'person_kind', 'job_title', 'hourly_rate', 'is_active', 'roles', 'do_not_contact', 'mdm_enabled']) if (b[k] !== undefined) p[k] = b[k]; return { person: personRow(p) }; }],
+	['PATCH', /^\/people\/(\d+)$/, (m, _, b) => { const p = S.people.find((x) => x.ROWID === m[1]); for (const k of ['first_name', 'last_name', 'email', 'phone', 'person_kind', 'job_title', 'hourly_rate', 'is_active', 'roles', 'do_not_contact', 'mdm_enabled', 'company_id']) if (b[k] !== undefined) p[k] = b[k]; personDs(p, b); return { person: personRow(p) }; }],
 	['GET', /^\/people$/, () => list(S.people.map(personRow))],
-	['POST', /^\/people$/, (_, __, b) => { const p = { ROWID: id(), first_name: b.first_name, last_name: b.last_name || '', email: b.email || '', phone: b.phone || '', person_kind: b.person_kind || 'staff', job_title: '', roles: b.roles || [], is_active: true, hourly_rate: 0 }; S.people.push(p); return { person: personRow(p) }; }],
+	['POST', /^\/people$/, (_, __, b) => { const p = { ROWID: id(), first_name: b.first_name, last_name: b.last_name || '', email: b.email || '', phone: b.phone || '', person_kind: b.person_kind || 'staff', job_title: '', roles: b.roles || [], is_active: true, hourly_rate: 0, company_id: b.company_id || null }; S.people.push(personDs(p, b)); return { person: personRow(p) }; }],
 	// compliance
 	['GET', /^\/compliance\/dashboard$/, () => complianceDash()],
 	// The seed's offsets are the type's own days (empty: the Admin setting), as the server's ownOffsets.
@@ -405,7 +405,9 @@ const routes = [
 	}],
 ];
 
-function personRow(p) { return { ...p, roles: JSON.stringify(p.roles) }; }
+function personRow(p) { return { ...p, roles: JSON.stringify(p.roles), ds: p.ds ?? {} }; }
+/** person.ds_extra as lib/services/people.js keeps it: a null or empty value clears the key. */
+const personDs = (p, b) => { if (b.ds_extra) { p.ds = { ...(p.ds || {}) }; for (const [k, v] of Object.entries(b.ds_extra)) { if (v === null || v === '') delete p.ds[k]; else p.ds[k] = v; } } return p; };
 
 const server = http.createServer((req, res) => {
 	const url = new URL(req.url, 'http://x');

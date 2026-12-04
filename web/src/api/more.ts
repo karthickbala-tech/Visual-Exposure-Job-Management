@@ -96,7 +96,7 @@ export const useRetryNotification = () => {
 };
 export const useRunReport = () => useMutation({ mutationFn: (which: 'weekly-hours' | 'weekly-issues') => api<Record<string, unknown>>(`/admin/reports/${which}`, send('POST')) });
 export const useRoles = () => useGet<{ items: { key: string; label: string }[] }>(['roles'], '/roles', true, 600_000);
-export interface PersonPatch { first_name?: string; last_name?: string; email?: string; phone?: string; person_kind?: string; job_title?: string; roles?: string[]; hourly_rate?: number; is_active?: boolean; do_not_contact?: boolean; mdm_enabled?: boolean }
+export interface PersonPatch { first_name?: string; last_name?: string; email?: string; phone?: string; person_kind?: string; job_title?: string; roles?: string[]; hourly_rate?: number; is_active?: boolean; do_not_contact?: boolean; mdm_enabled?: boolean; company_id?: string; ds_extra?: PersonDsPatch }
 export const useUpdatePerson = () => {
 	const qc = useQueryClient();
 	return useMutation({
@@ -170,7 +170,10 @@ export const useCrmDeal = () => useMutation({ mutationFn: (id: string) => api<{ 
 export const useIssueHistory =(id: string, enabled: boolean) => useGet<{ items: { at: string | null; changes: IssueChange[] }[] }>(['issue-history', id], `/issues/${id}/history`, enabled);
 
 // ---- people ----
-export interface PersonFull { ROWID: string; first_name: string; last_name?: string; email?: string; phone?: string; person_kind?: string; job_title?: string; roles?: string; is_active?: boolean; hourly_rate?: string | number; do_not_contact?: boolean; mdm_enabled?: boolean }
+/** `ds`: the DS Employee_Database fields kept in person.ds_extra (lib/domain/dsExtra.js PERSON_FIELDS). */
+export interface PersonDs { prefix?: string; worker_type?: string; trades_person?: boolean; role?: string; zoho_crm_user_id?: string; check_the_edit?: boolean; worked_app_id?: string }
+export type PersonDsPatch = Partial<Record<keyof PersonDs, string | boolean | null>>;
+export interface PersonFull { ROWID: string; first_name: string; last_name?: string; email?: string; phone?: string; person_kind?: string; job_title?: string; roles?: string; is_active?: boolean; hourly_rate?: string | number; do_not_contact?: boolean; mdm_enabled?: boolean; company_id?: string | null; ds?: PersonDs }
 export const usePerson = (id: string | undefined) => useGet<{ person: PersonFull }>(['person', id ?? ''], `/people/${id}`, !!id, 60_000);
 /** The training portal login of a ticket or induction (managers only). The password is only sent by an explicit, logged reveal. */
 interface Portal { itemId: string; login: string; hasPassword: boolean }
@@ -199,7 +202,7 @@ export const usePersonCompliance = (id: string | undefined, enabled = true) => u
 export const useCreatePerson = () => {
 	const qc = useQueryClient();
 	return useMutation({
-		mutationFn: (v: { first_name: string; last_name?: string; email?: string; phone?: string; person_kind?: string; job_title?: string; roles?: string[] }) => api<{ person: PersonFull }>('/people', send('POST', v)),
+		mutationFn: (v: { first_name: string; last_name?: string; email?: string; phone?: string; person_kind?: string; job_title?: string; roles?: string[]; company_id?: string; ds_extra?: PersonDsPatch }) => api<{ person: PersonFull }>('/people', send('POST', v)),
 		onSuccess: () => qc.invalidateQueries({ queryKey: ['people'] }),
 	});
 };
