@@ -1022,3 +1022,9 @@ Owner decisions: core work forms first (Jobs, Design Task, Fabrication Job, Inst
 - The hours table uses the DS Employee_Hours labels: Install Hours, Workshop Hours, Fab Hours, Total Work Hours, Total Unbilled Hours, Total Billed Hours, and the pay split as Single Time, Time & Half and Double Time. The DS split of unbilled hours into Install and Fab is not kept by the app (one unbilled figure per shift). No new columns.
 
 - Role sweep in the local mock (4 Dec): the Issue form opens for managers and for the reporter (reporter: Status, Assigned to, Person Responsible and Hidden greyed); other crew and the viewer get No access. The SWMS form saves the DS company fields (older PCBU keys kept), the new hazards and the flags; the viewer has no Edit SWMS. Add shift shows the Staff Timesheet fields and splits 07:00 to 17:30 into 8, 2 and 0.5 hours; no overflow at mobile width.
+
+### 19.7 Equipment (done)
+
+- The equipment Add/Edit dialog follows DS Equipment_Register (section "Code") in DS order: Is Active, Equipment Name, Equipment Type, Workshop Locations, Auto Number and Tool Code (read-only, given when saved), Model, Serial Number, Tool Notes, Entered By, Purchase Date, Warranty Expiry Date. The app's own fields (Check every, Responsible, Status, Hired) follow.
+- The DS-only fields are kept in the item's existing `data` JSON (lib/services/registers.js EQUIPMENT_DS), so no new column. Each change is written to the equipment history under its DS label.
+- Not kept: Image (no equipment photos in the app) and Checklist Details (the maintenance checklists live on the Maintenance page).

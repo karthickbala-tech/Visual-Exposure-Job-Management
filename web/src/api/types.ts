@@ -322,6 +322,8 @@ export interface FileItem {
 export interface EquipmentItem {
 	id: string;
 	code: string;
+	/** The DS Equipment_Register fields kept in the item's data (docs/DS_COMPARISON.md, section 19.7). */
+	ds?: { is_active?: boolean; model?: string; serial_number?: string; tool_notes?: string; entered_by_id?: string; entered_by_name?: string | null; purchase_date?: string; warranty_expiry?: string };
 	name: string;
 	type: string;
 	locationId: string | null;

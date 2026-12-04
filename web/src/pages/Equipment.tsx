@@ -207,7 +207,8 @@ function State({ q, empty }: { q: { isPending: boolean; isError: boolean; data?:
 }
 
 const EQ_STATUSES = ['In service', 'Off hire', 'Out of service'] as const;
-const EQ_FORM = { name: '', type: '', location_id: '', frequency_days: '', off_hire_required: false, status: 'In service' as string, responsible_id: '' };
+// The DS Equipment_Register fields (docs/DS_COMPARISON.md, section 19.7), then the app's own (check interval, responsible, status, hired).
+const EQ_FORM = { is_active: true, name: '', type: '', location_id: '', model: '', serial_number: '', tool_notes: '', entered_by_id: '', purchase_date: '', warranty_expiry: '', frequency_days: '', off_hire_required: false, status: 'In service' as string, responsible_id: '' };
 
 /** The changes made to one item, newest first, inside its edit form (demo E2). */
 function EquipmentHistory({ id }: { id: string }) {
@@ -239,7 +240,8 @@ function EquipmentTab({ canWrite, canEdit, list, items, shown, grid, toolbar }: 
 	const [form, setForm] = useState(EQ_FORM);
 	const close = () => { setOpen(null); setForm(EQ_FORM); };
 	const startEdit = (e: EquipmentItem) => {
-		setForm({ name: e.name, type: e.type, location_id: e.locationId ?? '', frequency_days: e.frequencyDays ? String(e.frequencyDays) : '', off_hire_required: e.offHireRequired, status: e.status, responsible_id: e.responsibleId ?? '' });
+		const ds = e.ds ?? {};
+		setForm({ is_active: ds.is_active !== false, name: e.name, type: e.type, location_id: e.locationId ?? '', model: ds.model ?? '', serial_number: ds.serial_number ?? '', tool_notes: ds.tool_notes ?? '', entered_by_id: ds.entered_by_id ?? '', purchase_date: ds.purchase_date ?? '', warranty_expiry: ds.warranty_expiry ?? '', frequency_days: e.frequencyDays ? String(e.frequencyDays) : '', off_hire_required: e.offHireRequired, status: e.status, responsible_id: e.responsibleId ?? '' });
 		setOpen(e);
 	};
 	const checked = (id: string) => write.mutate({ method: 'POST', path: `/equipment/${id}/checked` }, { onSuccess: () => notify('Marked as checked today') });
@@ -275,12 +277,23 @@ function EquipmentTab({ canWrite, canEdit, list, items, shown, grid, toolbar }: 
 					className="inline-form"
 					onSubmit={(e) => {
 						e.preventDefault();
+						// The DS fields kept in the item's data: an empty one is cleared (null) on an edit, left out on a new item.
+						const dsBody = {
+							is_active: form.is_active,
+							model: form.model.trim(),
+							serial_number: form.serial_number.trim(),
+							tool_notes: form.tool_notes.trim(),
+							entered_by_id: form.entered_by_id || (editing ? null : undefined),
+							purchase_date: form.purchase_date || (editing ? null : undefined),
+							warranty_expiry: form.warranty_expiry || (editing ? null : undefined),
+						};
 						write.mutate(
 							editing
 								? {
 									method: 'PATCH',
 									path: '/equipment/' + editing.id,
 									body: {
+										...dsBody,
 										name: form.name,
 										type: form.type,
 										location_id: form.location_id || null,
@@ -294,6 +307,7 @@ function EquipmentTab({ canWrite, canEdit, list, items, shown, grid, toolbar }: 
 									method: 'POST',
 									path: '/equipment',
 									body: {
+										...dsBody,
 										name: form.name,
 										type: form.type || undefined,
 										location_id: form.location_id || undefined,
@@ -311,16 +325,19 @@ function EquipmentTab({ canWrite, canEdit, list, items, shown, grid, toolbar }: 
 						);
 					}}
 				>
+					<label className="login__check" style={{ flexBasis: '100%' }}>
+						<input type="checkbox" checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} /> Is Active
+					</label>
 					<label>
-						<span className="toolbar__label">Name *</span>
+						<span className="toolbar__label">Equipment Name *</span>
 						<input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required maxLength={200} />
 					</label>
 					<label>
-						<span className="toolbar__label">Type</span>
+						<span className="toolbar__label">Equipment Type</span>
 						<input value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} maxLength={100} />
 					</label>
 					<label>
-						<span className="toolbar__label">Location</span>
+						<span className="toolbar__label">Workshop Locations</span>
 						<select value={form.location_id} onChange={(e) => setForm({ ...form, location_id: e.target.value })} style={{ width: '100%' }}>
 							<option value="">None</option>
 							{locs.data?.items.map((l) => (
@@ -330,6 +347,44 @@ function EquipmentTab({ canWrite, canEdit, list, items, shown, grid, toolbar }: 
 							))}
 						</select>
 					</label>
+					<label>
+						<span className="toolbar__label">Auto Number</span>
+						<input readOnly tabIndex={-1} value={editing ? editing.id : ''} placeholder="Given when saved" />
+					</label>
+					<label>
+						<span className="toolbar__label">Tool Code</span>
+						<input readOnly tabIndex={-1} value={editing ? editing.code : ''} placeholder="Given when saved" />
+					</label>
+					<label>
+						<span className="toolbar__label">Model</span>
+						<input value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} maxLength={200} />
+					</label>
+					<label>
+						<span className="toolbar__label">Serial Number</span>
+						<input value={form.serial_number} onChange={(e) => setForm({ ...form, serial_number: e.target.value })} maxLength={200} />
+					</label>
+					<label style={{ flexBasis: '100%' }}>
+						<span className="toolbar__label">Tool Notes</span>
+						<textarea rows={3} value={form.tool_notes} onChange={(e) => setForm({ ...form, tool_notes: e.target.value })} maxLength={4000} />
+					</label>
+					<label>
+						<span className="toolbar__label">Entered By</span>
+						<select value={form.entered_by_id} onChange={(e) => setForm({ ...form, entered_by_id: e.target.value })} style={{ width: '100%' }}>
+							<option value="">Not set</option>
+							{(people.data?.items ?? []).filter((p) => p.is_active !== false || p.ROWID === form.entered_by_id).map((p) => (
+								<option key={p.ROWID} value={p.ROWID}>{`${p.first_name} ${p.last_name ?? ''}`.trim()}</option>
+							))}
+						</select>
+					</label>
+					<label>
+						<span className="toolbar__label">Purchase Date</span>
+						<input type="date" value={form.purchase_date} onChange={(e) => setForm({ ...form, purchase_date: e.target.value })} />
+					</label>
+					<label>
+						<span className="toolbar__label">Warranty Expiry Date</span>
+						<input type="date" value={form.warranty_expiry} onChange={(e) => setForm({ ...form, warranty_expiry: e.target.value })} />
+					</label>
+					<p className="muted" style={{ flexBasis: '100%', margin: 0 }}>Image: not kept for equipment in the app. Checklist Details: the maintenance checklists, on the Maintenance page.</p>
 					<label>
 						<span className="toolbar__label">Check every (days)</span>
 						<input type="number" min={1} max={3650} value={form.frequency_days} onChange={(e) => setForm({ ...form, frequency_days: e.target.value })} />
