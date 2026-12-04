@@ -63,3 +63,37 @@ test('the form can clear the required finish and the sign group; a sign group of
 	assert.equal(w.db.tasks[0].sign_group_id, null);
 	assert.equal(w.db.tasks[0].required_finish, null);
 });
+
+test('fabrication form: Fab Manager, DS-only fields, and a spec checked against the new Fab Type', async () => {
+	const w = makeWorld();
+	const { job } = await jobs.createJob(w.ctx, { name: 'Pylon' });
+	const { task } = await tasks.createTask(w.ctx, job.ROWID, { task_type: 'fabrication', kind: 'General', name: 'Cut' });
+	const r = await tasks.updateTask(w.ctx, task.ROWID, {
+		fab_manager_id: PERSON,
+		kind: 'CCV',
+		spec: { width_mm: 1200, reverse_cut: 'Yes', vinyl_brand_1: '3M' },
+		ds_extra: { start_time: '07:30', management_review: 'Needed', job_start_at: '2027-01-10T07:00', production_date: '2027-01-09' },
+	});
+	assert.equal(String(w.db.tasks[0].fab_manager_id), PERSON);
+	assert.deepEqual(JSON.parse(w.db.tasks[0].spec), { width_mm: 1200, reverse_cut: 'Yes', vinyl_brand_1: '3M' });
+	assert.equal(r.task.ds.management_review, 'Needed');
+	await rejects(tasks.updateTask(w.ctx, task.ROWID, { ds_extra: { start_time: '7.30am' } }), 400);
+	await rejects(tasks.updateTask(w.ctx, task.ROWID, { ds_extra: { ohs_reported: 'Maybe' } }), 400);
+	await rejects(tasks.updateTask(w.ctx, task.ROWID, { ds_extra: { vehicles: ['Other'] } }), 400); // an install field
+});
+
+test('install form: tools and vehicles from their lists, the location, and quote owner email', async () => {
+	const w = makeWorld();
+	const { job } = await jobs.createJob(w.ctx, { name: 'Pylon' });
+	const { task } = await tasks.createTask(w.ctx, job.ROWID, { task_type: 'install', kind: 'Minor Task', name: 'Fit' });
+	w.db.sites.push({ ROWID: '105747000000900060', name: 'Main St' });
+	const r = await tasks.updateTask(w.ctx, task.ROWID, {
+		site_id: '105747000000900060',
+		ds_extra: { vehicles: ['Gordon the Truck', 'Gordon the Truck'], power_tools: ['4.5’ grinder'], quote_owner_email: 'owner@example.com', off_hire_required: 'No' },
+	});
+	assert.equal(String(w.db.tasks[0].site_id), '105747000000900060');
+	assert.deepEqual(r.task.ds.vehicles, ['Gordon the Truck']);
+	await rejects(tasks.updateTask(w.ctx, task.ROWID, { ds_extra: { ladders: ['Rope ladder'] } }), 400);
+	await rejects(tasks.updateTask(w.ctx, task.ROWID, { ds_extra: { quote_owner_email: 'not an email' } }), 400);
+	await rejects(tasks.updateTask(w.ctx, task.ROWID, { site_id: '105747000000900099' }), 404);
+});

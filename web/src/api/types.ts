@@ -137,6 +137,12 @@ export interface TaskDetailResponse {
 		workdrive_url?: string | null;
 		workdrive_folder_id?: string | null;
 		sign_group_id?: string | null;
+		fab_manager_id?: string | null;
+		site_id?: string | null;
+		parent_or_sub?: string | null;
+		start_at?: string | null;
+		finish_at?: string | null;
+		repeat_rule?: string | null;
 		completed_at?: string | null;
 		CREATEDTIME?: string;
 		variance?: string | number | null;

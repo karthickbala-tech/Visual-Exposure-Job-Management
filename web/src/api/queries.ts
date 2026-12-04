@@ -312,7 +312,7 @@ export const useRetryOutbox = () => {
 
 // Companies, sites, signs
 export const useCompanies = (enabled = true) => useList<CompanyItem>('companies', '/companies?limit=300', enabled);
-export const useSites = () => useList<SiteItem>('sites', '/sites?limit=300');
+export const useSites = (enabled = true) => useList<SiteItem>('sites', '/sites?limit=300', enabled);
 export const useSigns = (jobId: string) =>
 	useQuery({ queryKey: ['signs', jobId], queryFn: () => api<{ items: SignItem[] }>('/jobs/' + jobId + '/signs'), enabled: !!jobId, staleTime: 30_000 });
 
