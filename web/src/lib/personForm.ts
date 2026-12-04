@@ -4,3 +4,5 @@ export const WORKER_TYPES = ['Employee - FT Installer', 'Employee - Casual Insta
 export const DS_ROLES = ['Project Manager', 'Trade Staff', 'Fab Manager', 'Install Coordinator'];
 /** The DS manager checkboxes, shown from the person's roles (an administrator gives roles). */
 export const ROLE_FLAGS: [string, string][] = [['project_manager', 'Project Manager'], ['fab_manager', 'Fabrication Manager'], ['second_ic', 'Fabrication 2IC']];
+/** DS Workers_Inductions Induction_Name (lib/domain/dsExtra.js INDUCTION_NAMES). */
+export const INDUCTION_NAMES = ['Crown', 'FED SQUARE', 'JLL', 'Melbourne Museum', 'OCEANA GLASS', 'Vicinity'];

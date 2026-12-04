@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './client';
+import type { ComplianceDs } from './types';
 
 /**
  * Hooks for the later backend batches: hours, boards, SWMS list, reports, dashboards, admin settings, emails and roles.
@@ -198,7 +199,7 @@ export const useSaveProfile = (id: string | undefined) => {
 	});
 };
 export const useRatings = (id: string | undefined) => useGet<{ items: { taskId: string; rating: number; comment: string; ratedAt: string | null }[]; count: number; average: number | null }>(['ratings', id ?? ''], `/people/${id}/ratings`, !!id, 60_000);
-export const usePersonCompliance = (id: string | undefined, enabled = true) => useGet<{ items: { id: string; typeId?: string | null; typeName: string | null; referenceNo: string; issueDate?: string | null; expiryDate: string | null; daysLeft: number | null; status: string }[] }>(['person-compliance', id ?? ''], `/compliance?person_id=${id}`, !!id && enabled, 60_000);
+export const usePersonCompliance = (id: string | undefined, enabled = true) => useGet<{ items: { id: string; kind: string; isActive?: boolean; doNotContact?: { worker: boolean; managers: boolean }; ds?: ComplianceDs; typeId?: string | null; typeName: string | null; referenceNo: string; issueDate?: string | null; expiryDate: string | null; daysLeft: number | null; status: string }[] }>(['person-compliance', id ?? ''], `/compliance?person_id=${id}`, !!id && enabled, 60_000);
 export const useCreatePerson = () => {
 	const qc = useQueryClient();
 	return useMutation({

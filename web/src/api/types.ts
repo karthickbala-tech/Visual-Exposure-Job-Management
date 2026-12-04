@@ -308,7 +308,12 @@ export interface ComplianceItem {
 	status: 'Valid' | 'Expiring' | 'Expired' | 'No expiry';
 	/** Reminder emails left out for this item: the worker (or company), the managers. */
 	doNotContact?: { worker: boolean; managers: boolean };
+	isActive?: boolean;
+	/** The DS-only ticket and induction fields (lib/domain/dsExtra.js COMPLIANCE_FIELDS). */
+	ds?: ComplianceDs;
 }
+export interface ComplianceDs { description_notes?: string; training_authority?: string; induction_name?: string; site_ids?: string[]; edit_from_url?: boolean }
+export type ComplianceDsPatch = { [K in keyof ComplianceDs]?: ComplianceDs[K] | null };
 
 export interface FileItem {
 	id: string;

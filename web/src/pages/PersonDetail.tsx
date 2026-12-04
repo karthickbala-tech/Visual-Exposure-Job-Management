@@ -3,8 +3,9 @@ import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Pencil, Plus } from 'lucide-react';
 import { usePortal, useRevealPortal, useSavePortal, useProfile, useSaveProfile, useUpdatePerson, usePerson, usePersonCompliance, useRatings } from '../api/more';
 import type { PersonFull } from '../api/more';
-import { useCompanies, useComplianceTypes, useCreateCompliance, useMe, useUpdateCompliance } from '../api/queries';
-import { DS_ROLES, PREFIXES, ROLE_FLAGS, WORKER_TYPES } from '../lib/personForm';
+import { useCompanies, useComplianceTypes, useCreateCompliance, useMe, useSites, useUpdateCompliance } from '../api/queries';
+import type { ComplianceDs, ComplianceDsPatch } from '../api/types';
+import { DS_ROLES, INDUCTION_NAMES, PREFIXES, ROLE_FLAGS, WORKER_TYPES } from '../lib/personForm';
 import { ApiError } from '../api/client';
 import { Chip } from '../components/Chip';
 import { Dialog } from '../components/Dialog';
@@ -149,7 +150,39 @@ function EditWorker({ p, isAdmin, onClose }: { p: PersonFull; isAdmin: boolean; 
 	);
 }
 
-interface RecordRow { id: string; typeName: string | null; referenceNo: string; issueDate?: string | null; expiryDate: string | null; doNotContact?: { worker: boolean; managers: boolean } }
+interface RecordRow { id: string; kind: string; typeName: string | null; referenceNo: string; issueDate?: string | null; expiryDate: string | null; doNotContact?: { worker: boolean; managers: boolean }; isActive?: boolean; ds?: ComplianceDs }
+
+/** The DS ticket and induction fields held in a form (docs/DS_COMPARISON.md, section 19.9). */
+interface DsDraft { description_notes: string; training_authority: string; induction_name: string; site_ids: string[]; edit_from_url: boolean }
+const dsDraft = (ds: ComplianceDs | undefined): DsDraft => ({ description_notes: ds?.description_notes ?? '', training_authority: ds?.training_authority ?? '', induction_name: ds?.induction_name ?? '', site_ids: ds?.site_ids ?? [], edit_from_url: ds?.edit_from_url === true });
+/** What is sent: empty clears. Induction Name and Locations only for an induction, Description and notes only for a ticket. */
+const dsBody = (kind: string, d: DsDraft): ComplianceDsPatch => ({
+	training_authority: d.training_authority.trim() || null,
+	edit_from_url: d.edit_from_url,
+	...(kind === 'induction' ? { induction_name: d.induction_name || null, site_ids: d.site_ids.length ? d.site_ids : null } : { description_notes: d.description_notes.trim() || null }),
+});
+
+/** Induction Name and Locations (inductions), in DS order after the dates. Locations is required in Creator. */
+function InductionFields({ d, set }: { d: DsDraft; set: (d: DsDraft) => void }) {
+	const sites = useSites();
+	return (
+		<>
+			<label>
+				<span className="toolbar__label">Induction Name</span>
+				<select value={d.induction_name} onChange={(e) => set({ ...d, induction_name: e.target.value })}><option value="">None</option>{INDUCTION_NAMES.map((o) => <option key={o}>{o}</option>)}</select>
+			</label>
+			<fieldset style={{ flexBasis: '100%', border: 0, padding: 0, margin: 0 }}>
+				<legend className="toolbar__label">Locations *</legend>
+				<div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 16px', maxHeight: 160, overflowY: 'auto' }}>
+					{(sites.data?.items ?? []).map((s) => (
+						<label key={s.id} className="check"><input type="checkbox" checked={d.site_ids.includes(s.id)} onChange={(e) => set({ ...d, site_ids: e.target.checked ? [...d.site_ids, s.id] : d.site_ids.filter((x) => x !== s.id) })} /> {s.name}</label>
+					))}
+					{sites.isSuccess && !sites.data.items.length && <span className="muted">No locations in the Sites directory yet.</span>}
+				</div>
+			</fieldset>
+		</>
+	);
+}
 
 /** The training portal login of one ticket or induction. Managers only: hidden when the server refuses. The password is shown only after Show password, which is logged. */
 function PortalLogin({ id }: { id: string }) {
@@ -190,29 +223,46 @@ function EditRecordForm({ r, onClose }: { r: RecordRow; onClose: () => void }) {
 	// DS "Do not contact the worker / manager about this": stops those reminder emails for this record only.
 	const [quiet, setQuiet] = useState({ worker: !!r.doNotContact?.worker, managers: !!r.doNotContact?.managers });
 	const quietChanged = quiet.worker !== !!r.doNotContact?.worker || quiet.managers !== !!r.doNotContact?.managers;
+	const [active, setActive] = useState(r.isActive !== false);
+	const [d, setD] = useState(dsDraft(r.ds));
+	const induction = r.kind === 'induction';
 	const years = validityYears(r.typeName);
-	const problem = f.issue_date > todayIso() ? 'The issue date cannot be in the future.' : f.issue_date && f.expiry_date && f.expiry_date <= f.issue_date ? 'The expiry date must be after the issue date.' : '';
+	const problem = f.issue_date > todayIso() ? 'The issue date cannot be in the future.' : f.issue_date && f.expiry_date && f.expiry_date <= f.issue_date ? 'The expiry date must be after the issue date.' : induction && !d.site_ids.length ? 'Choose at least one location (required in Creator).' : '';
 	return (
 		<form
 			className="inline-form"
 			onSubmit={(e) => {
 				e.preventDefault();
 				update.mutate(
-					{ id: r.id, reference_no: f.reference_no.trim(), issue_date: f.issue_date || null, expiry_date: f.expiry_date || null, ...(quietChanged ? { do_not_contact: quiet } : {}) },
+					{ id: r.id, reference_no: f.reference_no.trim(), issue_date: f.issue_date || null, expiry_date: f.expiry_date || null, ...(quietChanged ? { do_not_contact: quiet } : {}), ...(active !== (r.isActive !== false) ? { is_active: active } : {}), ds_extra: dsBody(r.kind, d) },
 					{ onSuccess: () => { notify('Record saved'); onClose(); }, onError: (er) => notify(errText(er), 'error') },
 				);
 			}}
 		>
-			<label><span className="toolbar__label">Reference</span><input value={f.reference_no} maxLength={100} onChange={(e) => setF({ ...f, reference_no: e.target.value })} /></label>
-			<label><span className="toolbar__label">Issued</span><input type="date" max={todayIso()} value={f.issue_date} onChange={(e) => setF({ ...f, issue_date: e.target.value })} /></label>
-			<label><span className="toolbar__label">Expires</span><input type="date" value={f.expiry_date} onChange={(e) => setF({ ...f, expiry_date: e.target.value })} /></label>
+			{!induction && (
+				<label style={{ flex: '0 1 150px' }}>
+					<span className="toolbar__label">Active Ticket? *</span>
+					<select value={active ? 'Yes' : 'No'} onChange={(e) => setActive(e.target.value === 'Yes')}><option>Yes</option><option>No</option></select>
+				</label>
+			)}
+			<label><span className="toolbar__label">Reference Number</span><input value={f.reference_no} maxLength={100} onChange={(e) => setF({ ...f, reference_no: e.target.value })} /></label>
+			<label><span className="toolbar__label">Issue Date</span><input type="date" max={todayIso()} value={f.issue_date} onChange={(e) => setF({ ...f, issue_date: e.target.value })} /></label>
+			<label><span className="toolbar__label">Expiry Date</span><input type="date" value={f.expiry_date} onChange={(e) => setF({ ...f, expiry_date: e.target.value })} /></label>
 			{years !== null && (
 				<button type="button" className="btn btn-ghost btn-sm" disabled={!f.issue_date} title={f.issue_date ? undefined : 'Enter the issue date first'} onClick={() => setF({ ...f, expiry_date: addYears(f.issue_date, years) })}>
 					Set expiry {years} {years === 1 ? 'year' : 'years'} after issue
 				</button>
 			)}
-			<label className="check" style={{ flex: '0 1 auto' }}><input type="checkbox" checked={quiet.worker} onChange={(e) => setQuiet({ ...quiet, worker: e.target.checked })} /> Don't email the worker about this</label>
-			<label className="check" style={{ flex: '0 1 auto' }}><input type="checkbox" checked={quiet.managers} onChange={(e) => setQuiet({ ...quiet, managers: e.target.checked })} /> Don't email the managers about this</label>
+			{induction ? <InductionFields d={d} set={setD} /> : (
+				<label style={{ flexBasis: '100%' }}><span className="toolbar__label">Description and notes</span><textarea rows={2} value={d.description_notes} maxLength={4000} onChange={(e) => setD({ ...d, description_notes: e.target.value })} /></label>
+			)}
+			<label><span className="toolbar__label">Training Authority</span><input value={d.training_authority} maxLength={200} onChange={(e) => setD({ ...d, training_authority: e.target.value })} /></label>
+			<p className="muted" style={{ flexBasis: '100%', margin: 0 }}>{induction ? 'Image of card' : 'Image of Ticket/Card'} 1 and 2: on the person's files. Login and Password: the training portal login below.</p>
+			<h3 className="toolbar__label" style={{ flexBasis: '100%', margin: '8px 0 0' }}>{induction ? 'Contact Preferences' : 'Mandatory Tickets?'}</h3>
+			<label className="check" style={{ flex: '0 1 auto' }}><input type="checkbox" checked={quiet.worker} onChange={(e) => setQuiet({ ...quiet, worker: e.target.checked })} /> Do not contact {induction ? 'worker' : 'Worker'} about this</label>
+			<label className="check" style={{ flex: '0 1 auto' }}><input type="checkbox" checked={quiet.managers} onChange={(e) => setQuiet({ ...quiet, managers: e.target.checked })} /> Do not contact Manager about this</label>
+			<h3 className="toolbar__label" style={{ flexBasis: '100%', margin: '8px 0 0' }}>Developer Section</h3>
+			<label className="check" style={{ flex: '0 1 auto' }}><input type="checkbox" checked={d.edit_from_url} onChange={(e) => setD({ ...d, edit_from_url: e.target.checked })} /> Edit From URL</label>
 			<button className="btn" disabled={update.isPending || !!problem}>{update.isPending ? 'Saving…' : 'Save'}</button>
 			<button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
 			{problem && <p role="alert">{problem}</p>}
@@ -236,10 +286,12 @@ function AddRecord({ personId, held, onClose }: { personId: string; held: Set<st
 	const create = useCreateCompliance();
 	const { notify } = useToast();
 	const [f, setF] = useState({ type_id: '', reference_no: '', issue_date: '', expiry_date: '' });
+	const [d, setD] = useState(dsDraft(undefined));
 	const free = (types.data?.items ?? []).filter((t) => t.kind !== 'company_document' && !held.has(t.id));
 	const type = free.find((t) => t.id === f.type_id);
+	const induction = type?.kind === 'induction';
 	const years = validityYears(type?.name);
-	const problem = f.issue_date > todayIso() ? 'The issue date cannot be in the future.' : f.issue_date && f.expiry_date && f.expiry_date <= f.issue_date ? 'The expiry date must be after the issue date.' : '';
+	const problem = f.issue_date > todayIso() ? 'The issue date cannot be in the future.' : f.issue_date && f.expiry_date && f.expiry_date <= f.issue_date ? 'The expiry date must be after the issue date.' : induction && !d.site_ids.length ? 'Choose at least one location (required in Creator).' : '';
 	if (types.isSuccess && free.length === 0) {
 		return <Dialog title="Add a ticket or induction" onClose={onClose}><p className="muted">This person already has every ticket and induction type. <button className="btn btn-ghost btn-sm" onClick={onClose}>Close</button></p></Dialog>;
 	}
@@ -250,7 +302,7 @@ function AddRecord({ personId, held, onClose }: { personId: string; held: Set<st
 			onSubmit={(e) => {
 				e.preventDefault();
 				create.mutate(
-					{ person_id: personId, type_id: f.type_id, reference_no: f.reference_no.trim() || undefined, issue_date: f.issue_date || undefined, expiry_date: f.expiry_date || undefined },
+					{ person_id: personId, type_id: f.type_id, reference_no: f.reference_no.trim() || undefined, issue_date: f.issue_date || undefined, expiry_date: f.expiry_date || undefined, ...(type ? { ds_extra: dsBody(type.kind, d) } : {}) },
 					{ onSuccess: () => { notify('Record added'); onClose(); }, onError: (er) => notify(errText(er), 'error') },
 				);
 			}}
@@ -262,14 +314,18 @@ function AddRecord({ personId, held, onClose }: { personId: string; held: Set<st
 					{free.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
 				</select>
 			</label>
-			<label><span className="toolbar__label">Reference</span><input value={f.reference_no} maxLength={100} onChange={(e) => setF({ ...f, reference_no: e.target.value })} /></label>
-			<label><span className="toolbar__label">Issued</span><input type="date" max={todayIso()} value={f.issue_date} onChange={(e) => setF({ ...f, issue_date: e.target.value })} /></label>
-			<label><span className="toolbar__label">Expires{type?.requiresExpiry ? ' *' : ''}</span><input type="date" value={f.expiry_date} required={!!type?.requiresExpiry} onChange={(e) => setF({ ...f, expiry_date: e.target.value })} /></label>
+			<label><span className="toolbar__label">Reference Number</span><input value={f.reference_no} maxLength={100} onChange={(e) => setF({ ...f, reference_no: e.target.value })} /></label>
+			<label><span className="toolbar__label">Issue Date</span><input type="date" max={todayIso()} value={f.issue_date} onChange={(e) => setF({ ...f, issue_date: e.target.value })} /></label>
+			<label><span className="toolbar__label">Expiry Date{type?.requiresExpiry ? ' *' : ''}</span><input type="date" value={f.expiry_date} required={!!type?.requiresExpiry} onChange={(e) => setF({ ...f, expiry_date: e.target.value })} /></label>
 			{years !== null && (
 				<button type="button" className="btn btn-ghost btn-sm" disabled={!f.issue_date} onClick={() => setF({ ...f, expiry_date: addYears(f.issue_date, years) })}>
 					Set expiry {years} {years === 1 ? 'year' : 'years'} after issue
 				</button>
 			)}
+			{type && (induction ? <InductionFields d={d} set={setD} /> : (
+				<label style={{ flexBasis: '100%' }}><span className="toolbar__label">Description and notes</span><textarea rows={2} value={d.description_notes} maxLength={4000} onChange={(e) => setD({ ...d, description_notes: e.target.value })} /></label>
+			))}
+			{type && <label><span className="toolbar__label">Training Authority</span><input value={d.training_authority} maxLength={200} onChange={(e) => setD({ ...d, training_authority: e.target.value })} /></label>}
 			<button className="btn" disabled={create.isPending || !f.type_id || !!problem}>{create.isPending ? 'Saving…' : 'Add'}</button>
 			<button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
 			{problem && <p role="alert">{problem}</p>}

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './client';
-import type { JobTabCounts, SignGroup, IntegrationStatus, MdmSyncResult, CompanyItem, SiteItem, SignItem, Matrix, OutboxItem, CalendarItem, FabVariance, ChemicalItem, DeviceItem, EquipmentChange, EquipmentItem, WorkshopLocation, ChecklistListItem, ChecklistView, ComplianceItem, ComplianceType, DashboardData, FileItem, Issue, Job, Person, SwmsView, JobDetailResponse, TaskDetailResponse } from './types';
+import type { JobTabCounts, SignGroup, IntegrationStatus, MdmSyncResult, CompanyItem, SiteItem, SignItem, Matrix, OutboxItem, CalendarItem, FabVariance, ChemicalItem, DeviceItem, EquipmentChange, EquipmentItem, WorkshopLocation, ChecklistListItem, ChecklistView, ComplianceItem, ComplianceDsPatch, ComplianceType, DashboardData, FileItem, Issue, Job, Person, SwmsView, JobDetailResponse, TaskDetailResponse } from './types';
 
 export interface Me {
 	user: { id: string; email: string; firstName: string; lastName: string };
@@ -252,7 +252,7 @@ export const useComplianceItems = (status?: string, enabled = true) =>
 export const useUpdateCompliance = () => {
 	const qc = useQueryClient();
 	return useMutation({
-		mutationFn: (v: { id: string; reference_no?: string; issue_date?: string | null; expiry_date?: string | null; is_active?: boolean; do_not_contact?: { worker?: boolean; managers?: boolean } }) => {
+		mutationFn: (v: { id: string; reference_no?: string; issue_date?: string | null; expiry_date?: string | null; is_active?: boolean; do_not_contact?: { worker?: boolean; managers?: boolean }; ds_extra?: ComplianceDsPatch }) => {
 			const { id, ...patch } = v;
 			return api('/compliance/' + id, json('PATCH', patch));
 		},
@@ -266,7 +266,7 @@ export const useUpdateCompliance = () => {
 export const useCreateCompliance = () => {
 	const qc = useQueryClient();
 	return useMutation({
-		mutationFn: (input: { person_id?: string; company_id?: string; type_id: string; reference_no?: string; issue_date?: string; expiry_date?: string }) => api('/compliance', json('POST', input)),
+		mutationFn: (input: { person_id?: string; company_id?: string; type_id: string; reference_no?: string; issue_date?: string; expiry_date?: string; ds_extra?: ComplianceDsPatch }) => api('/compliance', json('POST', input)),
 		onSuccess: () => {
 			void qc.invalidateQueries({ queryKey: ['compliance'] });
 			void qc.invalidateQueries({ queryKey: ['person-compliance'] });

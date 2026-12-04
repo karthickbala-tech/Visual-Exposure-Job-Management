@@ -1037,3 +1037,11 @@ Owner decisions: core work forms first (Jobs, Design Task, Fabrication Job, Inst
 - Personal details (the encrypted profile, by role as before) now follow DS order: Personal Address, Sex, Date of Birth, Personal Email Address, Start Date, Cessation Date, Skills Etc, Emergency Contact. Sex is required in Creator; the app does not force it, as managers cannot see it.
 - The ratings card is titled Employee Rating, as the DS subform. Photo is not kept.
 - **New column on the Development `person` table (Catalyst MCP, 4 Dec): `ds_extra` (text). The AU project needs it.**
+
+### 19.9 Tickets and inductions (done)
+
+- The Update form of a ticket or induction on the person page follows DS Workers_Tickets / Workers_Inductions in DS order. Ticket: Active Ticket? (Yes/No, required), Reference Number, Issue Date, Expiry Date, Description and notes, Training Authority, then **Mandatory Tickets?** (Do not contact Worker / Manager about this) and **Developer Section** (Edit From URL). Induction: Reference_Number, Issue_Date, Expiry_Date, Induction_Name (the six DS names), Locations (sites, required as in Creator), Training Authority, **Contact Preferences**, **Developer Section**. Company and Worker are the person the page is about; the type is the row.
+- Add a ticket or induction asks for the same DS fields once the type is chosen.
+- DS-only, kept in the existing `compliance_item.meta` JSON under `ds` (lib/domain/dsExtra.js COMPLIANCE_FIELDS), so no new column: Description and notes, Training Authority, Induction Name, Locations, Edit From URL. Induction Name and Locations are refused on a ticket; unknown locations are refused (one query). A renewal (a new expiry date) restarts the reminders and keeps these fields.
+- Login and Password stay the encrypted training portal login under the form (managers only). The card images are kept with the person's files. The Developer Section "Edit" link is a Creator URL and is not copied.
+- Saving an existing induction with no location now asks for one, as Creator does.
