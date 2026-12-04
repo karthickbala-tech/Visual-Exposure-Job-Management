@@ -22,6 +22,18 @@ export interface Job {
 	total_purchases?: number | string | null;
 	stock_purchases?: number | string | null;
 	close_triggered?: boolean;
+	// DS Jobs: Developer Section and "Not Needed or not visible?" (flags come back as yes/no; owners are person ids).
+	set_mandatory?: boolean;
+	two_way_sync?: boolean;
+	close_all_task?: boolean;
+	crm_update_sync?: boolean;
+	fab_profit_email_sent?: boolean;
+	profit_changed?: boolean;
+	job_owner_id?: string | null;
+	manufacturing_owner_id?: string | null;
+	owner_email?: string | null;
+	job_has_install_tasks?: 'Yes' | 'No';
+	job_has_fab_tasks?: 'Yes' | 'No';
 	quote_ref?: string;
 	pm_id?: string;
 	fab_manager_id?: string;

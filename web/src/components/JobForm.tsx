@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { fmtDate } from './ui';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client';
 import { usePeople } from '../api/queries';
 import { num } from '../api/types';
 import type { Job } from '../api/types';
 import { Chip } from './Chip';
-import { Field, FormPage, ReadOnlyField } from './FormKit';
+import { Field, FormPage, FormSection, ReadOnlyField } from './FormKit';
 import { useToast } from './toast';
 import { editDiff } from '../lib/editDiff';
 
@@ -15,6 +16,8 @@ const STAGES_AT_START = ['Preparation', 'In Progress', 'On Hold'];
 const d10 = (v?: string | null) => (v ?? '').slice(0, 10);
 /** Catalyst gives "2026-11-10 14:30:00"; the datetime-local box wants "2026-11-10T14:30". */
 const dt16 = (v?: string | null) => (v ? v.replace(' ', 'T').slice(0, 16) : '');
+const hrs = (v?: number | null) => (v === null || v === undefined ? '-' : `${num(v)} h`);
+const dollars = (v?: number | null) => (v === null || v === undefined ? '-' : `$${num(v).toFixed(2)}`);
 const money = (v: unknown) => (v === null || v === undefined || v === '' ? '' : String(num(v as string | number)));
 
 const blank = (job?: Job) => ({
@@ -35,7 +38,22 @@ const blank = (job?: Job) => ({
 	close_triggered: !!job?.close_triggered,
 	crm_deal_id: job?.crm_deal_id ?? '',
 	quote_ref: job?.quote_ref ?? '',
+	// DS Developer Section and "Not Needed or not visible?" (administrator-only).
+	crm_update_sync: !!job?.crm_update_sync,
+	fab_profit_email_sent: !!job?.fab_profit_email_sent,
+	profit_changed: !!job?.profit_changed,
+	set_mandatory: !!job?.set_mandatory,
+	two_way_sync: !!job?.two_way_sync,
+	close_all_task: !!job?.close_all_task,
+	job_status: job?.job_status ?? '',
+	job_owner_id: job?.job_owner_id ? String(job.job_owner_id) : '',
+	manufacturing_owner_id: job?.manufacturing_owner_id ? String(job.manufacturing_owner_id) : '',
+	owner_email: job?.owner_email ?? '',
 });
+/** The DS yes/no marks the server keeps in the job's flags text. */
+const FLAG_KEYS = ['closure_email_sent', 'close_triggered', 'crm_update_sync', 'fab_profit_email_sent', 'profit_changed', 'set_mandatory', 'two_way_sync', 'close_all_task'] as const;
+const JOB_STATUSES = ['Active', 'Inactive'];
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 type FormState = ReturnType<typeof blank>;
 
 /** POST /jobs, or PATCH /jobs/:id when editing; refreshes the lists and the job page. */
@@ -72,6 +90,12 @@ export function JobForm({ job, isAdmin }: { job?: Job; isAdmin: boolean }) {
 	const [seen] = useState<Record<string, unknown>>(() => ({ ...(job ?? {}) }));
 	const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setF((s) => ({ ...s, [k]: v }));
 
+	// Labour cost comes back only for finance roles (FINANCIAL_ROLES on the server); hours for everyone.
+	const showCost = job?.fab_labour_cost !== undefined;
+	/** A DS yes/no mark: administrators tick it, everyone else sees it greyed. */
+	const check = (label: string, k: (typeof FLAG_KEYS)[number]) => (
+		<label className="check"><input type="checkbox" checked={f[k]} disabled={!isAdmin} onChange={(e) => set(k, e.target.checked)} /> {label}</label>
+	);
 	const staff = (people.data?.items ?? []).filter((p) => p.is_active !== false);
 	const personOptions = staff.map((p) => <option key={p.ROWID} value={p.ROWID}>{`${p.first_name} ${p.last_name ?? ''}`.trim()}</option>);
 	const datesProblem =
@@ -83,7 +107,8 @@ export function JobForm({ job, isAdmin }: { job?: Job; isAdmin: boolean }) {
 	const moneyBad = [f.total_purchases, f.stock_purchases].some((v) => v !== '' && !(Number(v) >= 0));
 	// The server asks an edited job for these three (JOB-7): say so on the form instead of after Submit.
 	const missingOnEdit = editing && (!f.expected_finish || !f.server_path.trim());
-	const problem = datesProblem || (moneyBad ? 'Purchases must be a number of 0 or more.' : '') || (missingOnEdit ? 'An edited job needs its expected finish and its folder location on the VE server.' : '');
+	const emailBad = !!f.owner_email.trim() && !EMAIL_RE.test(f.owner_email.trim());
+	const problem = datesProblem || (emailBad ? 'Owner Email is not a valid email address.' : '') || (moneyBad ? 'Purchases must be a number of 0 or more.' : '') || (missingOnEdit ? 'An edited job needs its expected finish and its folder location on the VE server.' : '');
 
 	const submit = () => {
 		const body: Record<string, unknown> = { name: f.name.trim(), description: f.description.trim() };
@@ -97,10 +122,12 @@ export function JobForm({ job, isAdmin }: { job?: Job; isAdmin: boolean }) {
 			if (f.profit_email_at && f.profit_email_at !== was.profit_email_at) body.profit_email_at = f.profit_email_at;
 			if (f.total_purchases !== '' && f.total_purchases !== was.total_purchases) body.total_purchases = Number(f.total_purchases);
 			if (f.stock_purchases !== '' && f.stock_purchases !== was.stock_purchases) body.stock_purchases = Number(f.stock_purchases);
-			if (f.closure_email_sent !== was.closure_email_sent) body.closure_email_sent = f.closure_email_sent;
-			if (f.close_triggered !== was.close_triggered) body.close_triggered = f.close_triggered;
+			for (const k of FLAG_KEYS) if (f[k] !== was[k]) body[k] = f[k];
+			if (f.job_status && f.job_status !== was.job_status) body.job_status = f.job_status;
+			for (const k of ['job_owner_id', 'manufacturing_owner_id'] as const) if (f[k] !== was[k]) body[k] = f[k] || null;
+			if (f.owner_email.trim() !== was.owner_email) body.owner_email = f.owner_email.trim();
 		}
-		const changes = editing ? editDiff(seen, body, ['closure_email_sent', 'close_triggered']) : body;
+		const changes = editing ? editDiff(seen, body, [...FLAG_KEYS]) : body;
 		if (!changes) return navigate('/jobs/' + job?.ROWID);
 		save.mutate(changes, {
 			onSuccess: (r) => {
@@ -142,6 +169,7 @@ export function JobForm({ job, isAdmin }: { job?: Job; isAdmin: boolean }) {
 					)}
 					<label className="check"><input type="checkbox" checked={f.closure_email_sent} disabled={!isAdmin} onChange={(e) => set('closure_email_sent', e.target.checked)} /> Closure Email Sent</label>
 					<label className="check"><input type="checkbox" checked={f.close_triggered} disabled={!isAdmin} onChange={(e) => set('close_triggered', e.target.checked)} /> Job Close Triggered</label>
+					{showCost && <ReadOnlyField label="Design Labour Cost" value={dollars(job?.design_labour_cost)} />}
 				</div>
 
 				<div className="job-form__col">
@@ -173,6 +201,24 @@ export function JobForm({ job, isAdmin }: { job?: Job; isAdmin: boolean }) {
 				</div>
 			</section>
 
+			{/* DS "Developer Section": worked out from the tasks (hours; labour cost only for finance roles), plus three email marks. */}
+			<FormSection title="Developer Section">
+				<ReadOnlyField label="Design Hours Booked" value={hrs(job?.design_hours_booked)} />
+				{showCost && <ReadOnlyField label="Design Labour Cost - Parent" value={dollars(job?.design_labour_cost_parent)} />}
+				{showCost && <ReadOnlyField label="Design Labour Cost - Fab" value={dollars(job?.design_labour_cost_fab)} />}
+				{check('CRM Update Sync', 'crm_update_sync')}
+				{check('Fab Profit Email Sent', 'fab_profit_email_sent')}
+				{check('Profit Changed', 'profit_changed')}
+				<ReadOnlyField label="Fab Hours Booked" value={hrs(job?.fab_hours_booked)} />
+				{showCost && <ReadOnlyField label="Fab Labour Cost - Parent" value={dollars(job?.fab_labour_cost_parent)} />}
+				{showCost && <ReadOnlyField label="Fab Labour Cost - Fab" value={dollars(job?.fab_labour_cost_fab)} />}
+				{showCost && <ReadOnlyField label="Fab Labour Cost" value={dollars(job?.fab_labour_cost)} />}
+				<ReadOnlyField label="Install Hours Booked" value={hrs(job?.install_hours_booked)} />
+				{showCost && <ReadOnlyField label="Install Labour Cost - Parent" value={dollars(job?.install_labour_cost_parent)} />}
+				{showCost && <ReadOnlyField label="Install Labour Cost - Fab" value={dollars(job?.install_labour_cost_fab)} />}
+				{showCost && <ReadOnlyField label="Install Labour Cost" value={dollars(job?.install_labour_cost)} />}
+			</FormSection>
+
 			<section className="form-section" aria-label="Relationships">
 				<h2 className="form-section__title">Relationships</h2>
 				<div className="form-fields">
@@ -182,6 +228,24 @@ export function JobForm({ job, isAdmin }: { job?: Job; isAdmin: boolean }) {
 					<Field label="Related Quote" htmlFor="jf-quote"><input id="jf-quote" value={f.quote_ref} maxLength={255} onChange={(e) => set('quote_ref', e.target.value)} /></Field>
 				</div>
 			</section>
+
+			{/* DS "Not Needed or not visible?", shown as in Creator. Administrators change these; the rest are worked out by the app. */}
+			<FormSection title="Not Needed or not visible?">
+				{check('Set Mandatory', 'set_mandatory')}
+				<Field label="Manufacturing Owner" htmlFor="jf-mo"><select id="jf-mo" value={f.manufacturing_owner_id} disabled={!isAdmin} onChange={(e) => set('manufacturing_owner_id', e.target.value)}><option value="">Not set</option>{personOptions}</select></Field>
+				<Field label="Job Status" htmlFor="jf-js"><select id="jf-js" value={f.job_status} disabled={!isAdmin} onChange={(e) => set('job_status', e.target.value)}><option value="">Not set</option>{JOB_STATUSES.map((s) => <option key={s}>{s}</option>)}</select></Field>
+				{check('2 Way Sync', 'two_way_sync')}
+				{check('Close all Task', 'close_all_task')}
+				<Field label="Owner Email" htmlFor="jf-oe"><input id="jf-oe" type="email" value={f.owner_email} maxLength={255} disabled={!isAdmin} onChange={(e) => set('owner_email', e.target.value)} /></Field>
+				<Field label="Job Owner" htmlFor="jf-jo"><select id="jf-jo" value={f.job_owner_id} disabled={!isAdmin} onChange={(e) => set('job_owner_id', e.target.value)}><option value="">Not set</option>{personOptions}</select></Field>
+				<ReadOnlyField label="View Record" value={editing ? <Link to={'/jobs/' + job?.ROWID}>Open the job</Link> : '-'} />
+				<ReadOnlyField label="Folder Location on Server 1" value={job?.crm_deal_id ? 'CRM deal ' + job.crm_deal_id : '-'} />
+				<ReadOnlyField label="Job Has Install Tasks" value={job?.job_has_install_tasks ?? '-'} />
+				<ReadOnlyField label="Job Has Fab Tasks" value={job?.job_has_fab_tasks ?? '-'} />
+				<ReadOnlyField label="Job Created Date" value={job?.created_date ? fmtDate(job.created_date) : '-'} />
+				<ReadOnlyField label="Edit Record" value={editing ? <Link to={'/jobs/' + job?.ROWID + '/edit'}>Edit the job</Link> : '-'} />
+				<ReadOnlyField label="Job Completed Date" value={job?.completed_date ? fmtDate(job.completed_date) : '-'} />
+			</FormSection>
 		</FormPage>
 	);
 }

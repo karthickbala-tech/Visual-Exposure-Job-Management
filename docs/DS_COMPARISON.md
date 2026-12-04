@@ -964,3 +964,17 @@ The DS keeps a Login and Password on each ticket and induction, in plain text. T
 Tests cover the role check, the logged reveal, partial change and clearing, and that no list or update carries the login (309 of 309 pass).
 
 **Not verified:** as with personal details, the tests use a fake database. Save and read one login in Development to confirm the encrypted column behaves as expected.
+
+---
+
+## 19. Forms exactly as Creator (owner request, 4 Dec 2026)
+
+Owner decisions: core work forms first (Jobs, Design Task, Fabrication Job, Install Job), then Issues, SWMS, Hours, then People, Compliance, Equipment, Directory, then checklists. Creator content (sections, field order, labels, types, required marks, choice lists) in the VE style. Add Data Store columns as needed. Show the hidden DS sections and system flags like Creator.
+
+### 19.1 Jobs (done)
+
+- The job form now has every DS Jobs field in DS order: the main section (plus Design Labour Cost after Job Close Triggered), **Developer Section**, Relationships, and **Not Needed or not visible?**.
+- Worked out by the app and read-only: hours booked, labour cost and the Parent / Fab splits (costs for finance roles only), Job Has Install Tasks, Job Has Fab Tasks, Job Created Date, Job Completed Date, View Record and Edit Record (links in the app), Folder Location on Server 1 (the CRM deal).
+- Administrator-only, everyone else sees them greyed: Set Mandatory, 2 Way Sync, Close all Task, CRM Update Sync, Fab Profit Email Sent, Profit Changed (kept in `job.flags`, no columns), Job Status (existing `job_status`), Job Owner, Manufacturing Owner, Owner Email.
+- **New columns on the Development `job` table (Catalyst MCP, 4 Dec): `job_owner_id` (foreign key to person), `manufacturing_owner_id` (foreign key to person), `owner_email` (varchar 255). The AU project needs the same three columns before deploy.**
+- Tests: `tests/jobform-ds.test.js`.
