@@ -1,13 +1,13 @@
 import { useState } from 'react';
-import { editDiff } from '../lib/editDiff';
 import { FileDown, PenLine } from 'lucide-react';
 import { useSwms, useSwmsAction } from '../api/queries';
 import { pdfUrl, useSwmsOptions } from '../api/more';
-import type { Assignee, SwmsView } from '../api/types';
+import type { Assignee } from '../api/types';
 import { Chip } from '../components/Chip';
 import { useToast } from '../components/toast';
 import { useConfirm } from '../components/Messages';
 import { Card } from '../components/ui';
+import { SwmsForm } from './SwmsForm';
 
 const PM_ROLES = ['admin', 'project_manager', 'install_coordinator'];
 const MANAGER_ROLES = [...PM_ROLES, 'fab_manager', 'second_ic'];
@@ -66,70 +66,6 @@ function SignDialog({ as, summary, onCancel, onSign, busy }: { as: 'pm' | 'tl' |
 				</button>
 				<button type="button" className="btn btn-ghost" onClick={onCancel}>
 					Cancel
-				</button>
-			</div>
-		</form>
-	);
-}
-
-/** The edit form for a SWMS: site, high-risk work (ticking one ticks the PPE it needs), PPE, and the work steps. */
-function EditForm({ s, busy, onSave, onCancel }: { s: SwmsView; busy: boolean; onSave: (body: Record<string, unknown>) => void; onCancel: () => void }) {
-	const opts = useSwmsOptions();
-	const [address, setAddress] = useState(s.siteAddress);
-	const [activity, setActivity] = useState(s.workActivity ?? '');
-	const [hazards, setHazards] = useState<string[]>(s.hazards ?? []);
-	const [ppe, setPpe] = useState<string[]>(s.ppe);
-	const [steps, setSteps] = useState(s.tasks.map((t) => t.task).join('\n'));
-	const [seen] = useState<Record<string, unknown>>(() => ({ site_address: s.siteAddress, work_activity: s.workActivity ?? '', hazards: s.hazards ?? [], ppe: s.ppe, swms_tasks: s.tasks }));
-	const locked = new Set(s.ppe); // PPE already saved only ever grows
-	const toggleHazard = (key: string, on: boolean) => {
-		setHazards(on ? [...hazards, key] : hazards.filter((h) => h !== key));
-		if (on && opts.data) setPpe((cur) => [...new Set([...cur, ...(opts.data.ppeFor[key] ?? [])])]);
-	};
-	if (opts.isPending) return <p role="status" className="muted">Loading the form…</p>;
-	if (opts.isError) return <p role="alert">Could not load the SWMS form.</p>;
-	return (
-		<form
-			className="swms-edit"
-			onSubmit={(e) => {
-				e.preventDefault();
-				// Only what changed is sent, with the values first shown, so a save never overwrites someone else's change unseen.
-				const changes = editDiff(seen, { site_address: address, work_activity: activity.trim(), hazards, ppe, swms_tasks: steps.split('\n').map((l) => l.trim()).filter(Boolean).map((task) => ({ task })) });
-				if (changes) onSave(changes);
-				else onCancel();
-			}}
-		>
-			<label>
-				<span className="toolbar__label">Site address</span>
-				<input value={address} onChange={(e) => setAddress(e.target.value)} maxLength={2000} />
-			</label>
-			<label>
-				<span className="toolbar__label">Work activity</span>
-				<textarea rows={3} value={activity} onChange={(e) => setActivity(e.target.value)} maxLength={9000} placeholder="What the work is, for example: install two illuminated pylon signs" />
-			</label>
-			<fieldset className="check-grid">
-				<legend className="toolbar__label">High-risk work on this job</legend>
-				{opts.data.hazards.map((h) => (
-					<label key={h.key} className="check">
-						<input type="checkbox" checked={hazards.includes(h.key)} onChange={(e) => toggleHazard(h.key, e.target.checked)} /> {h.label}
-					</label>
-				))}
-			</fieldset>
-			<fieldset className="check-grid">
-				<legend className="toolbar__label">PPE required (ticking high-risk work ticks the PPE it needs)</legend>
-				{opts.data.ppe.map((p) => (
-					<label key={p} className="check">
-						<input type="checkbox" checked={ppe.includes(p)} disabled={locked.has(p)} onChange={(e) => setPpe(e.target.checked ? [...ppe, p] : ppe.filter((x) => x !== p))} /> {p}
-					</label>
-				))}
-			</fieldset>
-			<label>
-				<span className="toolbar__label">Work steps (one per line)</span>
-				<textarea rows={4} value={steps} onChange={(e) => setSteps(e.target.value)} />
-			</label>
-			<div className="actions">
-				<button className="btn" disabled={busy}>
-					Save SWMS
 				</button>
 			</div>
 		</form>
@@ -230,7 +166,7 @@ export function SwmsPanel({ swmsId, roles, myPersonId, assignees }: { swmsId: st
 				/>
 			)}
 			{act.isError && <p role="alert" style={{ marginTop: 12 }}>{act.error.message}</p>}
-			{canEdit && editing && <EditForm s={s} busy={busy} onCancel={() => setEditing(false)} onSave={(body) => act.mutate({ path: '', method: 'PATCH', body }, { onSuccess: () => { setEditing(false); notify('SWMS saved'); } })} />}
+			{canEdit && editing && <SwmsForm s={s} swmsId={swmsId} taskId={q.data.taskId ?? null} contacts={q.data.contacts} busy={busy} onCancel={() => setEditing(false)} onSave={(body) => act.mutate({ path: '', method: 'PATCH', body }, { onSuccess: () => { setEditing(false); notify('SWMS saved'); } })} />}
 		</Card>
 	);
 }

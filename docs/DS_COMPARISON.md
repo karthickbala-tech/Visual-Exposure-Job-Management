@@ -997,3 +997,28 @@ Owner decisions: core work forms first (Jobs, Design Task, Fabrication Job, Inst
 - Read-only on both: Stage, Sub Stage(s), SWMS Status, Team Leader, Team Member, Parent or Sub, Parent task, Start and Finish Date Time, Completed, Created, Repeat (workshop tasks), labour cost (finance roles only), Variance, record links, attachments (task files), and the hours by pay rate (a link to the Hours page: the task does not keep the split).
 - Left out: the DS "plaintext" notes Non_Team_Leader and Team_Leader (display text, no data).
 - Role sweep in the local mock (4 Dec): admin, project manager, fab manager, install coordinator and second in charge open all three forms; designer, fabricator, installer, team leader and viewer get No access and no link. Saves checked for spec, DS-only fields, tools, vehicles, location and the email check; mobile width has no overflow.
+
+### 19.4 Issues (done)
+
+- New page `/issues/:id/edit` ("Open the full issue form" in the issue panel, for managers and for the reporter of the issue). DS Issues in DS order: **Issue Report**, **Images** (the issue's files), **Management**, **Hidden**, ending with the Issue Management History.
+- Own columns: Issue Subject (`subject`, now editable), Detailed Description, Location (`billboard_site`), Status, Assigned to, Department, Priority, Locations (`site_id`, now editable), Direction (`billboard_face`), Next Steps/Notes, Person Responsible (`owner_id`), Due Date, Completion Notes (`work_completed`), Install Review For and Fabrication Review For (`review_needed`, the one that fits the department).
+- DS-only, kept in the new `issue.ds_extra` column (lib/domain/dsExtra.js ISSUE_FIELDS): Date, Edit in Management, Update Details, Manager Email, Inform Also 1 and 2. Managers only, like Status, Assigned to and Person Responsible; a change is logged in the history as "Hidden fields".
+- Read-only: Reported By, Date Completed, Reported Email, Deal URL and Deal ID (the CRM deal made from the issue panel), Fabrication Task and Install Task (the linked task, by department).
+- Raise an issue now follows the Issue Report order too, with Reported By and Date shown, and Detailed Description required as in Creator.
+- **New column on the Development `issue` table (Catalyst MCP, 4 Dec): `ds_extra` (text). The AU project needs it.**
+
+### 19.5 SWMS (done)
+
+- The SWMS editor on the task page (Edit SWMS) is now the DS SWMS form in DS order: **SWMS Prepared by**, **Works Supervisor (Team Leader)**, **Declaration**, **Job Details**, **High Risk Contruction Work**, **PPE Required** (with Job Tasks and Control Measures), **Internal Development**. Signing stays on the panel's buttons; the signatures, dates, contacts and declarations show read-only where Creator has them.
+- Job Details: the nine company fields are kept in `swms.pcbu` under their DS labels (Direct Employer (PCBU), Direct Employers Company Name and Contact email (PCBU) required, as in Creator); an empty Direct Employer, Company Name or Contact Phone (PCBU) starts from the PCBU defaults (Name, Phone). Address Line 1 is the site address; Work Activity as before; Work Manager is editable.
+- High-risk work: the 21 DS checkboxes with the DS wording, in DS order. Two were missing and are added: "Excavation of a hole or trench using mechanical equipment (Underground Assets)" and "Work involving a tunnel". Four the app had before (excavation deeper than 1.5 m, explosives, crane or lifting, public access) stay at the end for statements that ticked them. The keys stored are unchanged.
+- PPE: the 11 DS checkboxes with the DS labels, mapped onto the stored PPE names (web/src/lib/swmsForm.ts); Welding mask or face shield and Long sleeves and pants stay after them. PPE still only grows.
+- DS-only, kept in the new `swms.ds_extra` column: Redirection URL, editswms, pmdashboard, installdashboard, allinstalltask, Edit from URL.
+- **New column on the Development `swms` table (Catalyst MCP, 4 Dec): `ds_extra` (text). The AU project needs it.**
+
+### 19.6 Hours (done)
+
+- Add shift follows DS Staff_Timesheet: Work Date, Start Time, End Time, Break Minutes, Single Time (hrs), Time & Half (hrs), Double Time (hrs) (worked out from the times), Total Hours (typed when there are no times), then the app's Unbilled Hours. Task and Person come first, as the app books hours against a task.
+- The hours table uses the DS Employee_Hours labels: Install Hours, Workshop Hours, Fab Hours, Total Work Hours, Total Unbilled Hours, Total Billed Hours, and the pay split as Single Time, Time & Half and Double Time. The DS split of unbilled hours into Install and Fab is not kept by the app (one unbilled figure per shift). No new columns.
+
+- Role sweep in the local mock (4 Dec): the Issue form opens for managers and for the reporter (reporter: Status, Assigned to, Person Responsible and Hidden greyed); other crew and the viewer get No access. The SWMS form saves the DS company fields (older PCBU keys kept), the new hazards and the flags; the viewer has no Edit SWMS. Add shift shows the Staff Timesheet fields and splits 07:00 to 17:30 into 8, 2 and 0.5 hours; no overflow at mobile width.

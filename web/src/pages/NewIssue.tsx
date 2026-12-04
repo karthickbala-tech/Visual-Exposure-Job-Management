@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useCreateIssue, useMe, useSites, useTask } from '../api/queries';
-import { Field, FormPage, FormSection } from '../components/FormKit';
+import { Field, FormPage, FormSection, ReadOnlyField } from '../components/FormKit';
+import { fmtDate } from '../components/ui';
+import { todayIso } from '../lib/dates';
 import { NoAccess } from '../components/Guard';
 import { useToast } from '../components/toast';
 import { DEPARTMENTS } from '../lib/departments';
@@ -27,6 +29,7 @@ export function NewIssue() {
 }
 
 function NewIssueForm() {
+	const me = useMe();
 	const create = useCreateIssue();
 	const sites = useSites();
 	const navigate = useNavigate();
@@ -40,13 +43,13 @@ function NewIssueForm() {
 	const department = f.department || (task && DEPARTMENT_BY_TASK_TYPE[task.task_type]) || 'Management';
 	const backTo = taskId ? '/tasks/' + taskId : '/issues';
 	const civic = department === 'Civic Billboards';
-	const missing = !f.subject.trim() || (civic && (!f.billboard_site.trim() || !f.billboard_face));
+	const missing = !f.subject.trim() || !f.description.trim() || (civic && (!f.billboard_site.trim() || !f.billboard_face));
 
 	return (
 		<FormPage
 			eyebrow="Safety and quality"
 			title="Raise an issue"
-			subtitle="Fields marked * are required."
+			subtitle="The Creator Issue Report. Fields marked * are required."
 			backTo={backTo}
 			backLabel={taskId ? 'Back to task' : 'All issues'}
 			onSubmit={() =>
@@ -69,7 +72,7 @@ function NewIssueForm() {
 			busy={create.isPending}
 			canSubmit={!missing}
 		>
-			<FormSection title="Issue">
+			<FormSection title="Issue Report">
 				{taskId && (
 					<Field label="Task" wide>
 						<p className="muted" style={{ margin: 0 }}>
@@ -78,20 +81,21 @@ function NewIssueForm() {
 						</p>
 					</Field>
 				)}
+				<ReadOnlyField label="Reported By" value={`${me.data?.user.firstName ?? ''} ${me.data?.user.lastName ?? ''}`.trim() || 'You'} />
+				<ReadOnlyField label="Date" value={fmtDate(todayIso())} />
 				<Field label="Issue Subject" required htmlFor="i-subject" wide><input id="i-subject" value={f.subject} required maxLength={255} autoFocus onChange={(e) => set('subject', e.target.value)} /></Field>
-				<Field label="Department" htmlFor="i-dept"><select id="i-dept" value={department} onChange={(e) => setF((x) => ({ ...x, department: e.target.value, review_needed: '' }))}>{DEPARTMENTS.map((d) => <option key={d}>{d}</option>)}</select></Field>
-				<Field label="Priority" htmlFor="i-prio"><select id="i-prio" value={f.issue_priority} onChange={(e) => set('issue_priority', e.target.value)}>{PRIORITIES.map((p) => <option key={p}>{p}</option>)}</select></Field>
+				<Field label="Detailed Description" required htmlFor="i-desc" wide><textarea id="i-desc" rows={3} maxLength={9000} required value={f.description} onChange={(e) => set('description', e.target.value)} /></Field>
+				{civic && <Field label="Location" required htmlFor="i-site"><input id="i-site" value={f.billboard_site} maxLength={150} onChange={(e) => set('billboard_site', e.target.value)} /></Field>}
+				<Field label="Department" required htmlFor="i-dept"><select id="i-dept" value={department} onChange={(e) => setF((x) => ({ ...x, department: e.target.value, review_needed: '' }))}>{DEPARTMENTS.map((d) => <option key={d}>{d}</option>)}</select></Field>
+				<Field label="Priority" required htmlFor="i-prio"><select id="i-prio" value={f.issue_priority} onChange={(e) => set('issue_priority', e.target.value)}>{PRIORITIES.map((p) => <option key={p}>{p}</option>)}</select></Field>
 				<Field label="Locations" htmlFor="i-site-id"><select id="i-site-id" value={f.site_id} onChange={(e) => set('site_id', e.target.value)}><option value="">Not set</option>{(sites.data?.items ?? []).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
-				{civic && (
-					<>
-						<Field label="Location" required htmlFor="i-site"><input id="i-site" value={f.billboard_site} maxLength={150} onChange={(e) => set('billboard_site', e.target.value)} /></Field>
-						<Field label="Direction" required htmlFor="i-face"><select id="i-face" value={f.billboard_face} onChange={(e) => set('billboard_face', e.target.value)}><option value="">Choose…</option>{DIRECTIONS.map((x) => <option key={x}>{x}</option>)}</select></Field>
-					</>
-				)}
+				{civic && <Field label="Direction" required htmlFor="i-face"><select id="i-face" value={f.billboard_face} onChange={(e) => set('billboard_face', e.target.value)}><option value="">Choose…</option>{DIRECTIONS.map((x) => <option key={x}>{x}</option>)}</select></Field>}
 				{reviewFor(department).length > 0 && (
 					<Field label={department === 'Install' ? 'Install Review For' : 'Fabrication Review For'} htmlFor="i-review"><select id="i-review" value={f.review_needed} onChange={(e) => set('review_needed', e.target.value)}><option value="">Not needed</option>{reviewFor(department).map((r) => <option key={r}>{r}</option>)}</select></Field>
 				)}
-				<Field label="Detailed Description" htmlFor="i-desc" wide><textarea id="i-desc" rows={3} maxLength={9000} value={f.description} onChange={(e) => set('description', e.target.value)} /></Field>
+			</FormSection>
+			<FormSection title="Images">
+				<p className="muted" style={{ margin: 0 }}>Add photos from the issue once it is raised (Issues, then the issue, then Files).</p>
 			</FormSection>
 		</FormPage>
 	);

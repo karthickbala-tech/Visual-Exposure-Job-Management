@@ -158,19 +158,23 @@ export const useCreateIssue = () => {
 	});
 };
 
-export type IssuePatch = Partial<{ issue_status: string; issue_priority: string; assigned_to_id: string | null; owner_id: string | null; department: string; description: string; next_step: string; work_completed: string; due_date: string | null; billboard_site: string; billboard_face: string; review_needed: string; expected: Record<string, unknown> }>;
+export type IssuePatch = Partial<{ issue_status: string; issue_priority: string; assigned_to_id: string | null; owner_id: string | null; department: string; description: string; next_step: string; work_completed: string; due_date: string | null; billboard_site: string; billboard_face: string; review_needed: string; subject: string; site_id: string | null; ds_extra: Record<string, unknown>; expected: Record<string, unknown> }>;
+/** One issue with its DS-only fields (the list leaves them out): the Creator Issues form opens with this. */
+export const useIssue = (id: string | undefined) =>
+	useQuery({ queryKey: ['issue', id], queryFn: () => api<{ issue: Issue & { ds?: Record<string, unknown> }; nextStatuses: string[] }>('/issues/' + id), enabled: !!id });
 export const useUpdateIssue = () => {
 	const qc = useQueryClient();
 	return useMutation({
 		mutationFn: (v: { id: string; patch: IssuePatch }) => api('/issues/' + v.id, json('PATCH', v.patch)),
 		onSuccess: () => {
 			void qc.invalidateQueries({ queryKey: ['issues'] });
+			void qc.invalidateQueries({ queryKey: ['issue'] });
 			void qc.invalidateQueries({ queryKey: ['issue-history'] });
 		},
 	});
 };
 export const useSwms = (id: string | undefined) =>
-	useQuery({ queryKey: ['swms', id], queryFn: () => api<{ swms: SwmsView; contacts?: SwmsContacts }>('/swms/' + id), enabled: !!id });
+	useQuery({ queryKey: ['swms', id], queryFn: () => api<{ swms: SwmsView; taskId?: string | null; contacts?: SwmsContacts }>('/swms/' + id), enabled: !!id });
 /** DS SWMS contact fields, from the people's records (sent with GET /swms/:id only). */
 export interface SwmsContact { name: string; email: string; phone: string }
 export interface SwmsContacts { workManager: SwmsContact | null; teamLeader: SwmsContact | null }

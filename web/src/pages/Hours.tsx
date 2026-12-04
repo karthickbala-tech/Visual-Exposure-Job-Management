@@ -15,13 +15,14 @@ import type { GridColumn, GridLayout } from '../components/GridKit';
 import { splitPayHours } from '../lib/payRules';
 import { todayIso } from '../lib/dates';
 
+// The DS Employee_Hours labels (docs/DS_COMPARISON.md, section 19.6). Design and Other are app types the DS form did not have.
 const COLS: { key: keyof HourCell; label: string }[] = [
-	{ key: 'fab', label: 'Fab' },
-	{ key: 'install', label: 'Install' },
-	{ key: 'workshop', label: 'Workshop' },
-	{ key: 'design', label: 'Design' },
-	{ key: 'other', label: 'Other' },
-	{ key: 'unbilled', label: 'Unbilled' },
+	{ key: 'fab', label: 'Fab Hours' },
+	{ key: 'install', label: 'Install Hours' },
+	{ key: 'workshop', label: 'Workshop Hours' },
+	{ key: 'design', label: 'Design Hours' },
+	{ key: 'other', label: 'Other Hours' },
+	{ key: 'unbilled', label: 'Total Unbilled Hours' },
 ];
 const hrs = (n: number | undefined) => (n ? (Math.round(n * 100) / 100).toString() : '-');
 const shift = (iso: string, days: number) => {
@@ -36,25 +37,25 @@ const dayLabel = (iso: string) => new Date(iso + 'T00:00:00Z').toLocaleDateStrin
  * was saved. Hours booked as a plain number have no times, so they cannot be split and are shown apart.
  */
 const PAY_COLS: { key: keyof PaySplit; label: string }[] = [
-	{ key: 'single', label: 'Single' },
-	{ key: 'x1_5', label: 'x1.5' },
-	{ key: 'x2', label: 'x2' },
+	{ key: 'single', label: 'Single Time (hrs)' },
+	{ key: 'x1_5', label: 'Time & Half (hrs)' },
+	{ key: 'x2', label: 'Double Time (hrs)' },
 	{ key: 'noTimes', label: 'No times' },
 ];
 
 /** Widths of the columns. Every per-day column shares the `day` width, since their keys change with the period. */
-const WIDTHS: Record<string, number> = { single: 110, x1_5: 100, x2: 100, noTimes: 120, day: 120, person: 200, fab: 110, install: 110, workshop: 120, design: 110, other: 110, unbilled: 120, total: 110, final: 110, labour: 140 };
+const WIDTHS: Record<string, number> = { single: 150, x1_5: 150, x2: 160, noTimes: 120, day: 120, person: 200, fab: 120, install: 130, workshop: 150, design: 130, other: 130, unbilled: 190, total: 160, final: 170, labour: 140 };
 const DAY_WIDTH = 120;
 
 /** The table's columns for this period: the days (a week only), the types (a week shows only Unbilled), the total and the labour cost. */
 function columnsFor(days: string[], perDay: boolean, money: boolean): GridColumn<HoursRow>[] {
 	const types = perDay ? COLS.filter((c) => c.key === 'unbilled') : COLS; // a week shows the days; the types are in the tiles below
 	return [
-		{ key: 'person', label: 'Person', width: WIDTHS.person ?? 200, cell: (r) => <strong>{r.name || 'Person ' + r.personId}</strong> },
+		{ key: 'person', label: 'Workers', width: WIDTHS.person ?? 200, cell: (r) => <strong>{r.name || 'Person ' + r.personId}</strong> },
 		...(perDay ? days.map((d): GridColumn<HoursRow> => ({ key: `day:${d}`, label: dayLabel(d), width: WIDTHS.day, widthKey: 'day', right: true, cell: (r) => hrs(r.days[d] ? sumWorked(r.days[d]) : 0) })) : []),
 		...types.map((c): GridColumn<HoursRow> => ({ key: c.key, label: c.label, width: WIDTHS[c.key] ?? DAY_WIDTH, right: true, cell: (r) => hrs(r.totals[c.key]) })),
-		...(perDay ? [{ key: 'total', label: 'Total', width: WIDTHS.total ?? 110, right: true, cell: (r: HoursRow) => hrs(sumWorked(r.totals)) }] : []),
-		{ key: 'final', label: 'Final', width: WIDTHS.final ?? 110, right: true, cell: (r: HoursRow) => hrs(finalOf(r.totals)) },
+		...(perDay ? [{ key: 'total', label: 'Total Work Hours', width: WIDTHS.total ?? 110, right: true, cell: (r: HoursRow) => hrs(sumWorked(r.totals)) }] : []),
+		{ key: 'final', label: 'Total Billed Hours', width: WIDTHS.final ?? 110, right: true, cell: (r: HoursRow) => hrs(finalOf(r.totals)) },
 		...PAY_COLS.map((c): GridColumn<HoursRow> => ({ key: c.key, label: c.label, width: WIDTHS[c.key] ?? DAY_WIDTH, right: true, cell: (r) => hrs(r.pay?.[c.key]) })),
 		...(money ? [{ key: 'labour', label: 'Labour cost', width: WIDTHS.labour ?? 140, right: true, cell: (r: HoursRow) => (r.labourCost !== undefined ? `$${r.labourCost.toFixed(2)}` : '-') }] : []),
 	];
@@ -100,7 +101,7 @@ function downloadCsv(report: HoursReport, name: string) {
 		return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
 	};
 	const days = report.days ?? [];
-	const head = ['Person', ...days, ...COLS.map((c) => c.label), 'Total worked', 'Final', ...PAY_COLS.map((c) => `Pay ${c.label}`)];
+	const head = ['Workers', ...days, ...COLS.map((c) => c.label), 'Total Work Hours', 'Total Billed Hours', ...PAY_COLS.map((c) => c.label)];
 	const lines = report.rows.map((r) => [r.name || r.personId, ...days.map((d) => (r.days[d] ? sumWorked(r.days[d]) : 0)), ...COLS.map((c) => r.totals[c.key] ?? 0), sumWorked(r.totals), finalOf(r.totals), ...PAY_COLS.map((c) => r.pay?.[c.key] ?? 0)]);
 	const csv = [head, ...lines].map((l) => l.map(cell).join(',')).join('\r\n');
 	const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
@@ -143,7 +144,7 @@ function ShiftForm({ onClose }: { onClose: () => void }) {
 		: worked > 16 ? 'A shift cannot be longer than 16 hours.'
 		: u > worked ? 'Unbilled hours cannot be more than the hours worked.' : '';
 	return (
-		<Dialog title="Add shift" onClose={onClose}>
+		<Dialog title="Add shift (Staff Timesheet)" onClose={onClose}>
 		<form
 			className="inline-form"
 			onSubmit={async (e) => {
@@ -171,17 +172,20 @@ function ShiftForm({ onClose }: { onClose: () => void }) {
 					</select>
 				</label>
 			)}
-			<label style={{ flex: '0 1 160px' }}><span className="toolbar__label">Day *</span><input type="date" max={todayIso()} value={f.date} required onChange={(e) => setF({ ...f, date: e.target.value })} /></label>
-			<label style={{ flex: '0 1 110px' }}><span className="toolbar__label">Hours{byTimes ? '' : ' *'}</span><input type="number" step="0.25" min="0.25" max="16" value={f.hours} required={!byTimes} disabled={byTimes} onChange={(e) => setF({ ...f, hours: e.target.value })} /></label>
-			<label style={{ flex: '0 1 110px' }}><span className="toolbar__label">Unbilled</span><input type="number" step="0.25" min="0" value={f.unbilled} onChange={(e) => setF({ ...f, unbilled: e.target.value })} /></label>
-			<label style={{ flex: '0 1 110px' }}><span className="toolbar__label">Start Time</span><input type="time" value={f.start} onChange={(e) => setF({ ...f, start: e.target.value })} /></label>
-			<label style={{ flex: '0 1 110px' }}><span className="toolbar__label">End Time</span><input type="time" value={f.end} onChange={(e) => setF({ ...f, end: e.target.value })} /></label>
-			<label style={{ flex: '0 1 110px' }}><span className="toolbar__label">Break Minutes</span><input type="number" min="0" max="600" step="5" value={f.brk} onChange={(e) => setF({ ...f, brk: e.target.value })} /></label>
+			<label style={{ flex: '0 1 160px' }}><span className="toolbar__label">Work Date *</span><input type="date" max={todayIso()} value={f.date} required onChange={(e) => setF({ ...f, date: e.target.value })} /></label>
+			<label style={{ flex: '0 1 120px' }}><span className="toolbar__label">Start Time</span><input type="time" value={f.start} onChange={(e) => setF({ ...f, start: e.target.value })} /></label>
+			<label style={{ flex: '0 1 120px' }}><span className="toolbar__label">End Time</span><input type="time" value={f.end} onChange={(e) => setF({ ...f, end: e.target.value })} /></label>
+			<label style={{ flex: '0 1 120px' }}><span className="toolbar__label">Break Minutes</span><input type="number" min="0" max="600" step="5" value={f.brk} onChange={(e) => setF({ ...f, brk: e.target.value })} /></label>
+			<label style={{ flex: '0 1 120px' }}><span className="toolbar__label">Single Time (hrs)</span><input readOnly tabIndex={-1} value={pay ? pay.single : ''} placeholder="From the times" /></label>
+			<label style={{ flex: '0 1 120px' }}><span className="toolbar__label">Time &amp; Half (hrs)</span><input readOnly tabIndex={-1} value={pay ? pay.x1_5 : ''} placeholder="From the times" /></label>
+			<label style={{ flex: '0 1 120px' }}><span className="toolbar__label">Double Time (hrs)</span><input readOnly tabIndex={-1} value={pay ? pay.x2 : ''} placeholder="From the times" /></label>
+			<label style={{ flex: '0 1 120px' }}><span className="toolbar__label">Total Hours{byTimes ? '' : ' *'}</span><input type="number" step="0.25" min="0.25" max="16" value={byTimes ? (pay ? String(pay.total) : '') : f.hours} required={!byTimes} disabled={byTimes} onChange={(e) => setF({ ...f, hours: e.target.value })} /></label>
+			<label style={{ flex: '0 1 120px' }}><span className="toolbar__label">Unbilled Hours</span><input type="number" step="0.25" min="0" value={f.unbilled} onChange={(e) => setF({ ...f, unbilled: e.target.value })} /></label>
 			<button className="btn" disabled={add.isPending || !f.taskId || (forOthers && !f.personId) || (!f.hours && !byTimes) || !!problem || !!timesProblem}>{add.isPending ? 'Saving…' : 'Add shift'}</button>
 			<button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
 			{add.isError && <p role="alert" style={{ flexBasis: '100%', margin: 0 }}>{add.error instanceof Error ? add.error.message : 'Could not add the shift.'}</p>}
 			{pay && !problem && (
-				<p className="muted" role="status" style={{ flexBasis: '100%', margin: 0 }}>
+				<p className="sr-only" role="status">
 					{pay.total} h worked: {pay.single} h single, {pay.x1_5} h time and a half, {pay.x2} h double.
 				</p>
 			)}

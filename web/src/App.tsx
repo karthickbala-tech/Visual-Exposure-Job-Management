@@ -15,6 +15,7 @@ import { JobModule } from './components/JobModule';
 import { Jobs } from './pages/Jobs';
 import { NewJob } from './pages/NewJob';
 import { EditJob } from './pages/EditJob';
+import { IssueForm } from './pages/IssueForm';
 import { NewIssue } from './pages/NewIssue';
 import { NewPerson } from './pages/NewPerson';
 import { JobDetail } from './pages/JobDetail';
@@ -63,6 +64,7 @@ function AppRoutes() {
 							<Route path="jobs/:id" element={<JobModule><JobDetail /></JobModule>} />
 							<Route path="issues" element={<Issues />} />
 							<Route path="issues/new" element={<NewIssue />} />
+							<Route path="issues/:id/edit" element={<IssueForm />} />
 							<Route path="calendar" element={<Calendar />} />
 							<Route path="variance" element={<Guard roles={ROUTE_ROLES.variance}><Variance /></Guard>} />
 							<Route path="variance/:jobId" element={<Guard roles={ROUTE_ROLES.variance}><Variance /></Guard>} />

@@ -58,7 +58,7 @@ function listColumns(nameOf: (id?: string | null) => string, onOpen: (id: string
 }
 const LIST_WIDTHS = gridWidths(listColumns(() => '', () => {}));
 
-function History({ id }: { id: string }) {
+export function IssueHistory({ id }: { id: string }) {
 	const q = useIssueHistory(id, true);
 	if (q.isPending) return <p role="status" className="muted">Loading history…</p>;
 	if (q.isError) return <p role="alert">Could not load the history.</p>;
@@ -124,6 +124,7 @@ function QuickPanel({ issue, isManager, canEditOwn, myId, onClose }: { issue: Wh
 				</div>
 				<button className="btn btn-ghost btn-sm" onClick={onClose} aria-label="Close"><X size={16} aria-hidden="true" /></button>
 			</div>
+			{(isManager || ownEdit) && <p><Link to={'/issues/' + issue.ROWID + '/edit'}>Open the full issue form</Link></p>}
 			{issue.description && <p>{issue.description}</p>}
 			{civic && <p className="muted">Billboard: {issue.billboard_site || '-'}, {issue.billboard_face || '-'}</p>}
 			{issue.review_needed && <p><Chip status="Pending" /> {issue.review_needed}</p>}
@@ -188,7 +189,7 @@ function QuickPanel({ issue, isManager, canEditOwn, myId, onClose }: { issue: Wh
 			{/* Managers add files to any issue; others only to issues they reported (the server checks the same rule). */}
 			<FilesPanel entityType="issue" entityId={issue.ROWID} canUpload={isManager || (!!myId && issue.reported_by_id === myId)} />
 			<h3>History</h3>
-			<History id={issue.ROWID} />
+			<IssueHistory id={issue.ROWID} />
 		</aside>
 	);
 }

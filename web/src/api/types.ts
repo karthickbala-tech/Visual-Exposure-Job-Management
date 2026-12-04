@@ -207,6 +207,8 @@ export interface Issue {
 	completed_at?: string | null;
 	CREATEDTIME?: string;
 	nextStatuses?: string[];
+	reported_by_id?: string | null;
+	site_id?: string | null;
 }
 
 export interface SwmsView {
@@ -222,6 +224,9 @@ export interface SwmsView {
 	tasks: { task: string; responsible?: string }[];
 	declarations: { personId: string; name: string | null; at: string }[];
 	signoff: { pm?: { name: string | null; at: string }; tl?: { name: string | null; at: string } };
+	workManagerId?: string | null;
+	/** The DS Internal Development fields (swms.ds_extra). */
+	ds?: Record<string, unknown>;
 }
 
 export interface DashboardData {
