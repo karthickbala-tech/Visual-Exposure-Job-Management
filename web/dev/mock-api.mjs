@@ -39,7 +39,9 @@ const RULES = createRequire(import.meta.url)('../../lib/domain/taskRules.js');
 const SW = createRequire(import.meta.url)('../../lib/domain/swms.js');
 const links = (t) => t.assignees.map(([p, role]) => ({ person_id: p, assignee_role: role }));
 const taskStages = (t) => RULES.stageOptions(t, { roles, isAssignee: t.assignees.some(([p]) => p === ME) });
-const taskView = (t) => ({ ROWID: t.ROWID, job_id: t.job_id, parent_id: t.parent_id ?? null, parent_or_sub: t.parent_or_sub ?? null, task_type: t.task_type, name: t.name, kind: t.kind, stage: t.stage, quoted_hours: t.quoted_hours, booked_hours: t.booked_hours, scheduled_date: t.scheduled_date, required_finish: t.required_finish, description: t.description, notes: t.notes ?? '', swms_id: t.swms_id, sub_stage: t.sub_stage ?? null, nextStages: taskStages(t) });
+const taskView = (t) => ({ ROWID: t.ROWID, job_id: t.job_id, parent_id: t.parent_id ?? null, parent_or_sub: t.parent_or_sub ?? null, task_type: t.task_type, name: t.name, kind: t.kind, stage: t.stage, quoted_hours: t.quoted_hours, booked_hours: t.booked_hours, scheduled_date: t.scheduled_date, required_finish: t.required_finish, description: t.description, notes: t.notes ?? '', swms_id: t.swms_id, sub_stage: t.sub_stage ?? null, ...Object.fromEntries(TASK_FORM_COLS.map((k) => [k, t[k] ?? null])), ds: t.ds ?? {}, nextStages: taskStages(t) });
+// The Creator DS task form (lib/services/tasks.js updateInput): its own columns, and the DS-only fields in ds (task.ds_extra).
+const TASK_FORM_COLS = ['pm_id', 'group_description', 'quote_id', 'crm_deal_id', 'workdrive_url', 'workdrive_folder_id', 'sign_group_id', 'cost_type'];
 const mine = (t) => t.assignees.some(([p]) => p === ME);
 const myTasks = () => S.tasks.filter((t) => isOpen(t) && (isManager ? mine(t) || false : mine(t)));
 
@@ -257,7 +259,7 @@ const routes = [
 	['POST', /^\/tasks\/(\d+)\/subtasks$/, (m, _, b) => { const p = taskById(m[1]); const t = { ...p, ROWID: id(), name: b.name, stage: 'Awaiting Scheduling', assignees: [], swms_id: undefined }; S.tasks.push(t); return { task: taskView(t) }; }],
 	['GET', /^\/tasks\/(\d+)\/history$/, (m) => { const t = taskById(m[1]); const mine = taskMoves.filter((h) => h.taskId === m[1]).reverse(); const items = mine.length ? mine : [{ at: now(), from: 'Awaiting Scheduling', to: t ? t.stage : 'Scheduled', comment: null, by: S.nameOf(ME) }]; return { items, count: items.length }; }],
 	['GET', /^\/tasks\/(\d+)$/, (m) => { const t = taskById(m[1]) || S.tasks[0]; return { task: taskView(t), assignees: t.assignees.map(([p, role], i) => ({ linkId: `${t.ROWID}-${i}`, personId: p, role, name: S.nameOf(p) })), nextStages: taskStages(t) }; }],
-	['PATCH', /^\/tasks\/(\d+)$/, (m, _, b) => { const t = taskById(m[1]); notChanged(t, b, 'task'); patch(t, b, ['scheduled_date', 'required_finish', 'quoted_hours', 'description', 'name', 'notes']); return { task: taskView(t) }; }],
+	['PATCH', /^\/tasks\/(\d+)$/, (m, _, b) => { const t = taskById(m[1]); notChanged(t, b, 'task'); if (AUTHZ.can(roles, 'tasks', 'edit').scope !== 'all' && Object.keys(b).some((k) => !['notes', 'expected'].includes(k))) throw Object.assign(new Error('You can only edit notes on a task'), { status: 403 }); patch(t, b, ['scheduled_date', 'required_finish', 'quoted_hours', 'description', 'name', 'notes', 'kind', ...TASK_FORM_COLS]); if (b.ds_extra) { t.ds = { ...(t.ds || {}) }; for (const [k, v] of Object.entries(b.ds_extra)) if (v === null || v === '' || (Array.isArray(v) && !v.length)) delete t.ds[k]; else t.ds[k] = v; } return { task: taskView(t) }; }],
 	['GET', /^\/tasks$/, (_, q) => {
 		let l = S.tasks.filter((t) => isManager || mine(t));
 		if (q.get('type')) l = l.filter((t) => t.task_type === q.get('type'));

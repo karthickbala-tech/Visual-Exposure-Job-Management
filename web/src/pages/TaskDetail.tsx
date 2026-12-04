@@ -1,5 +1,5 @@
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { AlertTriangle, ClipboardCheck } from 'lucide-react';
+import { AlertTriangle, ClipboardCheck, Pencil } from 'lucide-react';
 import { useMe, useStartChecklist, useTask, useTaskChecklists, useTransitionTask } from '../api/queries';
 import { ApiError } from '../api/client';
 import { num } from '../api/types';
@@ -52,6 +52,10 @@ export function TaskDetail() {
 				<Chip status={task.stage} />
 				{/* INS-2: the install sub-stage from the team leader's checklists. */}
 				{task.task_type === 'install' && task.sub_stage && !['Completed', 'Complete - Not Used', 'Cancelled'].includes(task.stage) && <span className="kind-tag">{task.sub_stage}</span>}
+				{/* The Creator task form, for managers (task edit for all); built so far for design tasks. */}
+				{me.data?.permissions.assignPeople && task.task_type === 'design' && (
+					<Link className="btn btn-ghost btn-sm" to={'/tasks/' + task.ROWID + '/edit'}><Pencil size={14} aria-hidden="true" /> Edit task form</Link>
+				)}
 				{/* The viewer cannot raise issues (Creator "Read"); the server checks it too. */}
 				{me.data?.permissions.createIssue && (
 					<Link className="btn btn-ghost btn-sm" to={'/issues/new?task=' + task.ROWID}><AlertTriangle size={14} aria-hidden="true" /> Raise issue</Link>

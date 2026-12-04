@@ -123,7 +123,26 @@ export interface Assignee {
 }
 
 export interface TaskDetailResponse {
-	task: Task & { description?: string; notes?: string; booked_hours?: string | number; proposed_hours?: string | number; spec?: string };
+	task: Task & {
+		description?: string;
+		notes?: string;
+		booked_hours?: string | number;
+		proposed_hours?: string | number;
+		spec?: string;
+		// Creator DS task form fields (docs/DS_COMPARISON.md, section 19).
+		pm_id?: string | null;
+		group_description?: string | null;
+		quote_id?: string | null;
+		crm_deal_id?: string | null;
+		workdrive_url?: string | null;
+		workdrive_folder_id?: string | null;
+		sign_group_id?: string | null;
+		completed_at?: string | null;
+		CREATEDTIME?: string;
+		variance?: string | number | null;
+		/** The DS-only fields, kept in task.ds_extra. */
+		ds?: Record<string, unknown>;
+	};
 	assignees: Assignee[];
 	nextStages: string[];
 }

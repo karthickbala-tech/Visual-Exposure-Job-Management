@@ -978,3 +978,13 @@ Owner decisions: core work forms first (Jobs, Design Task, Fabrication Job, Inst
 - Administrator-only, everyone else sees them greyed: Set Mandatory, 2 Way Sync, Close all Task, CRM Update Sync, Fab Profit Email Sent, Profit Changed (kept in `job.flags`, no columns), Job Status (existing `job_status`), Job Owner, Manufacturing Owner, Owner Email.
 - **New columns on the Development `job` table (Catalyst MCP, 4 Dec): `job_owner_id` (foreign key to person), `manufacturing_owner_id` (foreign key to person), `owner_email` (varchar 255). The AU project needs the same three columns before deploy.**
 - Tests: `tests/jobform-ds.test.js`.
+
+### 19.2 Design Task (done)
+
+- New page `/tasks/:id/edit` ("Edit task form" on a design task, managers only: task edit for all, as the server). Every DS Design_Task field in DS order across **Section**, **Other Details**, **Not Needed?** and **Internal Field** (`web/src/lib/taskForms.ts`).
+- Own columns: Task Name, Design Type, Task Description, Project Manager (`pm_id`), Required Finish, Quoted Hours, Folder Location on Server (`workdrive_url`), Group Description, Folder Location ID (`workdrive_folder_id`), CRM Quote ID (`quote_id`), CRM Deal (`crm_deal_id`), Sign Group, Cost Type, Internal Task Notes (`notes`).
+- DS-only, kept as JSON in the new `task.ds_extra` column and checked by `lib/domain/taskForms.js`: Task Owner, Task Description OLD, Signs, Set mandatory, Visibility Check, Task Desc Updated.
+- Read-only (worked out by the app): Stage (moved with the stage buttons; the DS stage list differs from the app's, an owner decision), Completed, Booked Hours, Labour Cost and the IA copies (finance roles only), Attachments (task files), Jobs and Jobs Link, Team Leader, Team Member, Task Assigned to (set in "Manage this task"), Created, Variance, Edit Record, View Record.
+- The server now lets a manager clear Required Finish and Sign Group, and refuses a sign group of another job. A closed task stays locked.
+- **New column on the Development `task` table (Catalyst MCP, 4 Dec): `ds_extra` (text). The AU project needs it before deploy.** Server side not deployed yet.
+- Tests: `tests/taskform-ds.test.js`. Next: Fabrication Job (Fabrication_Job1), then Install Job.

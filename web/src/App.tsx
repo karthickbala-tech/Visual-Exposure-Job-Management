@@ -19,6 +19,7 @@ import { NewIssue } from './pages/NewIssue';
 import { NewPerson } from './pages/NewPerson';
 import { JobDetail } from './pages/JobDetail';
 import { TaskDetail } from './pages/TaskDetail';
+import { TaskForm } from './pages/TaskForm';
 import { ChecklistPage } from './pages/ChecklistPage';
 import { Issues } from './pages/Issues';
 import { Calendar } from './pages/Calendar';
@@ -82,6 +83,7 @@ function AppRoutes() {
 							<Route path="swms" element={<Guard roles={ROUTE_ROLES.swms}><SwmsList /></Guard>} />
 							<Route path="reports/checklists" element={<Guard roles={ROUTE_ROLES.checklists}><ChecklistReport /></Guard>} />
 							<Route path="tasks/:id" element={<JobModule><TaskDetail /></JobModule>} />
+							<Route path="tasks/:id/edit" element={<JobModule><TaskForm /></JobModule>} />
 							<Route path="checklists/:id" element={<ChecklistPage />} />
 							<Route path="*" element={<Placeholder title="Page not found" />} />
 						</Route>
