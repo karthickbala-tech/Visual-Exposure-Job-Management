@@ -443,6 +443,9 @@ export interface SiteItem {
 	ownerName?: string;
 	ownerPhone?: string;
 	ownerEmail?: string;
+	checkOnEdit?: boolean;
+	mapUrl?: string;
+	crmSiteId?: string;
 	isActive: boolean;
 }
 

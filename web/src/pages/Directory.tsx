@@ -118,7 +118,7 @@ function Companies({ canWrite, canRates, grid }: { canWrite: boolean; canRates: 
 	const list = useCompanies();
 	const write = useRegisterWrite(['companies']);
 	const { notify } = useToast();
-	const empty = { name: '', kind: 'Local - Installer', contact_name: '', phone: '', email: '', street: '', suburb: '', state: '', post_code: '' };
+	const empty = { name: '', is_active: 'Active', kind: 'Local - Installer', contact_name: '', phone: '', email: '', notes: '', street: '', suburb: '', state: '', post_code: '' };
 	const [open, setOpen] = useState(false);
 	const [form, setForm] = useState(empty);
 	const [editing, setEditing] = useState<CompanyItem | null>(null);
@@ -135,14 +135,16 @@ function Companies({ canWrite, canRates, grid }: { canWrite: boolean; canRates: 
 		return Object.keys(out).length ? out : undefined;
 	};
 	const startEdit = (c: CompanyItem) => {
-		setForm({ name: c.name, kind: c.kind, contact_name: c.contactName, phone: c.phone, email: c.email, street: c.street ?? '', suburb: c.suburb ?? '', state: c.state, post_code: c.postCode ?? '' });
+		setForm({ name: c.name, is_active: c.isActive ? 'Active' : 'Not Active', kind: c.kind, contact_name: c.contactName, phone: c.phone, email: c.email, notes: c.notes ?? '', street: c.street ?? '', suburb: c.suburb ?? '', state: c.state, post_code: c.postCode ?? '' });
 		setRates(Object.fromEntries(RATE_FIELDS.map(([k]) => [k, c.rates?.[k] == null ? '' : String(c.rates[k])])));
 		setBilling(String(c.rates?.billing_notes ?? ''));
 		setNoContact(!!c.doNotContact);
 		setEditing(c);
 		setOpen(true);
 	};
-	const set = (k: keyof typeof empty) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm({ ...form, [k]: e.target.value });
+	const set = (k: keyof typeof empty) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setForm({ ...form, [k]: e.target.value });
+	/** The body for both a new and an edited company: Active Company? is sent as is_active. */
+	const { is_active: activeChoice, ...fields } = form;
 	return (
 		<>
 			<Card flush>
@@ -160,7 +162,7 @@ function Companies({ canWrite, canRates, grid }: { canWrite: boolean; canRates: 
 						onSubmit={(e) => {
 							e.preventDefault();
 							write.mutate(
-								editing ? { method: 'PATCH', path: '/companies/' + editing.id, body: { ...form, rates: ratesBody(), do_not_contact: noContact } } : { method: 'POST', path: '/companies', body: { name: form.name, kind: form.kind, contact_name: form.contact_name || undefined, phone: form.phone || undefined, email: form.email || undefined, street: form.street || undefined, suburb: form.suburb || undefined, state: form.state || undefined, post_code: form.post_code || undefined, rates: ratesBody(), do_not_contact: noContact || undefined } },
+								editing ? { method: 'PATCH', path: '/companies/' + editing.id, body: { ...fields, is_active: activeChoice === 'Active', rates: ratesBody(), do_not_contact: noContact } } : { method: 'POST', path: '/companies', body: { name: form.name, is_active: activeChoice === 'Active', kind: form.kind, contact_name: form.contact_name || undefined, phone: form.phone || undefined, email: form.email || undefined, notes: form.notes || undefined, street: form.street || undefined, suburb: form.suburb || undefined, state: form.state || undefined, post_code: form.post_code || undefined, rates: ratesBody(), do_not_contact: noContact || undefined } },
 								{
 									onSuccess: () => {
 										close();
@@ -170,32 +172,38 @@ function Companies({ canWrite, canRates, grid }: { canWrite: boolean; canRates: 
 							);
 						}}
 					>
+						{/* DS Companies1 in DS order (docs/DS_COMPARISON.md, section 19.10). */}
 						<label>
-							<span className="toolbar__label">Name *</span>
+							<span className="toolbar__label">Company Name *</span>
 							<input value={form.name} onChange={set('name')} required maxLength={200} />
 						</label>
 						<label>
-							<span className="toolbar__label">Kind</span>
-							<select value={form.kind} onChange={set('kind')} style={{ width: '100%' }}>
+							<span className="toolbar__label">Active Company? *</span>
+							<select value={form.is_active} onChange={set('is_active')} style={{ width: '100%' }}><option>Active</option><option>Not Active</option></select>
+						</label>
+						<label>
+							<span className="toolbar__label">Owner Name</span>
+							<input value={form.contact_name} onChange={set('contact_name')} maxLength={200} />
+						</label>
+						<label>
+							<span className="toolbar__label">Company Type *</span>
+							<select value={form.kind} onChange={set('kind')} required style={{ width: '100%' }}>
 								{[...KINDS, ...(editing && !(KINDS as readonly string[]).includes(editing.kind) ? [editing.kind] : [])].map((k) => (
 									<option key={k}>{k}</option>
 								))}
 							</select>
 						</label>
 						<label>
-							<span className="toolbar__label">Contact</span>
-							<input value={form.contact_name} onChange={set('contact_name')} maxLength={200} />
+							<span className="toolbar__label">Phone *</span>
+							<input type="tel" value={form.phone} onChange={set('phone')} required maxLength={40} />
 						</label>
 						<label>
-							<span className="toolbar__label">Phone</span>
-							<input value={form.phone} onChange={set('phone')} maxLength={40} />
+							<span className="toolbar__label">Email *</span>
+							<input type="email" value={form.email} onChange={set('email')} required maxLength={200} />
 						</label>
-						<label>
-							<span className="toolbar__label">Email</span>
-							<input type="email" value={form.email} onChange={set('email')} maxLength={200} />
-						</label>
-						<label className="check" style={{ flex: '0 1 auto' }}>
-							<input type="checkbox" checked={noContact} onChange={(e) => setNoContact(e.target.checked)} /> Don't email this company about expiring documents (managers are still told)
+						<label style={{ flexBasis: '100%' }}>
+							<span className="toolbar__label">Skills of company / Notes *</span>
+							<textarea rows={3} value={form.notes} onChange={set('notes')} required maxLength={2000} />
 						</label>
 						<label>
 							<span className="toolbar__label">Street Address</span>
@@ -206,12 +214,13 @@ function Companies({ canWrite, canRates, grid }: { canWrite: boolean; canRates: 
 							<input value={form.suburb} onChange={set('suburb')} maxLength={100} />
 						</label>
 						<label>
-							<span className="toolbar__label">State</span>
-							<select value={form.state} onChange={set('state')} style={{ width: '100%' }}>
+							<span className="toolbar__label">State *</span>
+							<select value={form.state} onChange={set('state')} required style={{ width: '100%' }}>
 								<option value="">Choose…</option>
 								{AU_STATES.map((s) => (
 									<option key={s}>{s}</option>
 								))}
+								{form.state && !(AU_STATES as readonly string[]).includes(form.state) && <option>{form.state}</option>}
 							</select>
 						</label>
 						<label>
@@ -220,18 +229,28 @@ function Companies({ canWrite, canRates, grid }: { canWrite: boolean; canRates: 
 						</label>
 						{canRates && (
 							<>
-								{RATE_FIELDS.map(([key, label]) => (
+								<h3 className="toolbar__label" style={{ flexBasis: '100%', margin: '8px 0 0' }}>Billing Information</h3>
+								{RATE_FIELDS.slice(0, 2).map(([key, label]) => (
+									<label key={key}>
+										<span className="toolbar__label">{label}{key === 'weekday_business' ? ' *' : ''}</span>
+										<input type="number" min={0} step="0.01" inputMode="decimal" required={key === 'weekday_business'} value={rates[key] ?? ''} onChange={(e) => setRates({ ...rates, [key]: e.target.value })} />
+									</label>
+								))}
+								<label style={{ flexBasis: '100%' }}>
+									<span className="toolbar__label">Billing Notes</span>
+									<textarea rows={3} value={billing} onChange={(e) => setBilling(e.target.value)} maxLength={2000} />
+								</label>
+								{RATE_FIELDS.slice(2).map(([key, label]) => (
 									<label key={key}>
 										<span className="toolbar__label">{label}</span>
 										<input type="number" min={0} step="0.01" inputMode="decimal" value={rates[key] ?? ''} onChange={(e) => setRates({ ...rates, [key]: e.target.value })} />
 									</label>
 								))}
-								<label>
-									<span className="toolbar__label">Billing Notes</span>
-									<textarea rows={3} value={billing} onChange={(e) => setBilling(e.target.value)} maxLength={2000} />
-								</label>
 							</>
 						)}
+						<label className="check" style={{ flex: '0 1 auto' }}>
+							<input type="checkbox" checked={noContact} onChange={(e) => setNoContact(e.target.checked)} /> Don't email this company about expiring documents (managers are still told)
+						</label>
 						<button className="btn" disabled={write.isPending}>
 							{write.isPending ? 'Saving…' : 'Save'}
 						</button>
@@ -257,10 +276,7 @@ function Companies({ canWrite, canRates, grid }: { canWrite: boolean; canRates: 
 }
 
 /** The other fields of the Creator Sites form, in its order: label, length and input kind. */
-const SITE_FIELDS: ['site_code' | 'country' | 'business_hours' | 'notes' | 'access_notes' | 'tenant_business' | 'tenant_contact' | 'tenant_phone' | 'tenant_email' | 'owner_name' | 'owner_phone' | 'owner_email', string, number, 'text' | 'email' | 'area'][] = [
-	['site_code', 'Site Code', 50, 'text'],
-	['country', 'Country', 50, 'text'],
-	['business_hours', 'Business Hours', 200, 'text'],
+const SITE_FIELDS: ['country' | 'business_hours' | 'notes' | 'access_notes' | 'tenant_business' | 'tenant_contact' | 'tenant_phone' | 'tenant_email' | 'owner_name' | 'owner_phone' | 'owner_email', string, number, 'text' | 'email' | 'area'][] = [
 	['notes', 'Location Notes', 2000, 'area'],
 	['access_notes', 'Location Access Notes', 2000, 'area'],
 	['tenant_business', 'Tenant Business Name', 200, 'text'],
@@ -270,19 +286,22 @@ const SITE_FIELDS: ['site_code' | 'country' | 'business_hours' | 'notes' | 'acce
 	['owner_name', 'Location Owner Name', 200, 'text'],
 	['owner_phone', 'Location Owner Phone', 40, 'text'],
 	['owner_email', 'Location Owner Email', 200, 'email'],
+	['business_hours', 'Business Hours', 200, 'text'],
 ];
 
 function Sites({ canWrite, grid }: { canWrite: boolean; grid: GridLayout }) {
 	const list = useSites();
 	const write = useRegisterWrite(['sites']);
 	const { notify } = useToast();
-	const empty = { name: '', street: '', suburb: '', state: '', post_code: '', site_code: '', country: '', business_hours: '', notes: '', access_notes: '', tenant_business: '', tenant_contact: '', tenant_phone: '', tenant_email: '', owner_name: '', owner_phone: '', owner_email: '' };
+	const empty = { name: '', street: '', suburb: '', state: '', post_code: '', site_code: '', country: 'Australia', business_hours: '', notes: '', access_notes: '', tenant_business: '', tenant_contact: '', tenant_phone: '', tenant_email: '', owner_name: '', owner_phone: '', owner_email: '' };
 	const [open, setOpen] = useState(false);
 	const [form, setForm] = useState(empty);
 	const [editing, setEditing] = useState<SiteItem | null>(null);
-	const close = () => { setOpen(false); setEditing(null); setForm(empty); };
+	const [checkOnEdit, setCheckOnEdit] = useState(false);
+	const close = () => { setOpen(false); setEditing(null); setForm(empty); setCheckOnEdit(false); };
 	const startEdit = (x: SiteItem) => {
 		setForm({ name: x.name, street: x.street ?? '', suburb: x.suburb ?? '', state: x.state ?? '', post_code: x.postCode ?? '', site_code: x.siteCode ?? '', country: x.country ?? '', business_hours: x.businessHours ?? '', notes: x.notes ?? '', access_notes: x.accessNotes ?? '', tenant_business: x.tenantBusiness ?? '', tenant_contact: x.tenantContact ?? '', tenant_phone: x.tenantPhone ?? '', tenant_email: x.tenantEmail ?? '', owner_name: x.ownerName ?? '', owner_phone: x.ownerPhone ?? '', owner_email: x.ownerEmail ?? '' });
+		setCheckOnEdit(x.checkOnEdit === true);
 		setEditing(x);
 		setOpen(true);
 	};
@@ -304,7 +323,7 @@ function Sites({ canWrite, grid }: { canWrite: boolean; grid: GridLayout }) {
 						onSubmit={(e) => {
 							e.preventDefault();
 							write.mutate(
-								editing ? { method: 'PATCH', path: '/sites/' + editing.id, body: form } : { method: 'POST', path: '/sites', body: Object.fromEntries(Object.entries(form).filter(([k, v]) => k === 'name' || v !== '')) },
+								editing ? { method: 'PATCH', path: '/sites/' + editing.id, body: { ...form, check_on_edit: checkOnEdit } } : { method: 'POST', path: '/sites', body: { ...Object.fromEntries(Object.entries(form).filter(([k, v]) => k === 'name' || v !== '')), ...(checkOnEdit ? { check_on_edit: true } : {}) } },
 								{
 									onSuccess: () => {
 										close();
@@ -314,21 +333,22 @@ function Sites({ canWrite, grid }: { canWrite: boolean; grid: GridLayout }) {
 							);
 						}}
 					>
+						{/* DS Sites in DS order (docs/DS_COMPARISON.md, section 19.10): Locations Information, then the Address section. */}
 						<label>
-							<span className="toolbar__label">Name *</span>
+							<span className="toolbar__label">Location Name *</span>
 							<input value={form.name} onChange={set('name')} required maxLength={200} />
 						</label>
 						<label>
-							<span className="toolbar__label">Street</span>
-							<input value={form.street} onChange={set('street')} maxLength={200} />
+							<span className="toolbar__label">Street *</span>
+							<input value={form.street} onChange={set('street')} required maxLength={200} />
 						</label>
 						<label>
-							<span className="toolbar__label">Suburb</span>
-							<input value={form.suburb} onChange={set('suburb')} maxLength={100} />
+							<span className="toolbar__label">City *</span>
+							<input value={form.suburb} onChange={set('suburb')} required maxLength={100} />
 						</label>
 						<label>
-							<span className="toolbar__label">State</span>
-							<select value={form.state} onChange={set('state')} style={{ width: '100%' }}>
+							<span className="toolbar__label">State *</span>
+							<select value={form.state} onChange={set('state')} required style={{ width: '100%' }}>
 								<option value="">Choose…</option>
 								{STATE_NAMES.map(([code, name]) => (
 									<option key={code} value={code}>{name}</option>
@@ -337,15 +357,35 @@ function Sites({ canWrite, grid }: { canWrite: boolean; grid: GridLayout }) {
 							</select>
 						</label>
 						<label>
-							<span className="toolbar__label">Post code</span>
-							<input value={form.post_code} onChange={set('post_code')} maxLength={10} />
+							<span className="toolbar__label">Post Code *</span>
+							<input value={form.post_code} onChange={set('post_code')} required maxLength={10} />
 						</label>
+						<label>
+							<span className="toolbar__label">Country *</span>
+							<input value={form.country} onChange={set('country')} required maxLength={50} />
+						</label>
+						<p className="muted" style={{ flexBasis: '100%', margin: 0 }}>
+							View in Maps: {editing?.mapUrl ? <a href={editing.mapUrl} target="_blank" rel="noreferrer">open the map</a> : 'made from the address when saved'}.
+						</p>
 						{SITE_FIELDS.map(([key, label, max, kind]) => (
 							<label key={key}>
 								<span className="toolbar__label">{label}</span>
 								{kind === 'area' ? <textarea rows={3} value={form[key]} onChange={set(key)} maxLength={max} /> : <input type={kind} value={form[key]} onChange={set(key)} maxLength={max} />}
 							</label>
 						))}
+						<p className="muted" style={{ flexBasis: '100%', margin: 0 }}>Account Name, Contact Name and Deal Name: the CRM records, linked through the site's CRM ID. Jobs: the jobs at this location are on the Jobs page.</p>
+						<h3 className="toolbar__label" style={{ flexBasis: '100%', margin: '8px 0 0' }}>Address</h3>
+						<label className="check" style={{ flex: '0 1 auto' }}>
+							<input type="checkbox" checked={checkOnEdit} onChange={(e) => setCheckOnEdit(e.target.checked)} /> Check on the on Edit
+						</label>
+						<label>
+							<span className="toolbar__label">Z CRM site ID</span>
+							<input readOnly tabIndex={-1} value={editing?.crmSiteId ?? ''} placeholder="Set by the CRM link" />
+						</label>
+						<label>
+							<span className="toolbar__label">Site Code</span>
+							<input value={form.site_code} onChange={set('site_code')} maxLength={50} />
+						</label>
 						<button className="btn" disabled={write.isPending}>
 							{write.isPending ? 'Saving…' : 'Save'}
 						</button>

@@ -1045,3 +1045,10 @@ Owner decisions: core work forms first (Jobs, Design Task, Fabrication Job, Inst
 - DS-only, kept in the existing `compliance_item.meta` JSON under `ds` (lib/domain/dsExtra.js COMPLIANCE_FIELDS), so no new column: Description and notes, Training Authority, Induction Name, Locations, Edit From URL. Induction Name and Locations are refused on a ticket; unknown locations are refused (one query). A renewal (a new expiry date) restarts the reminders and keeps these fields.
 - Login and Password stay the encrypted training portal login under the form (managers only). The card images are kept with the person's files. The Developer Section "Edit" link is a Creator URL and is not copied.
 - Saving an existing induction with no location now asks for one, as Creator does.
+
+### 19.10 Companies and sites (done)
+
+- Add/Edit company follows DS Companies1 in DS order: Company Name, Active Company? (Active / Not Active), Owner Name (the company's contact), Company Type, Phone, Email, Skills of company / Notes, Street Address, Suburb, State, Post Code, then **Billing Information** (managers only, as before): Weekday - Business Hours, Weekday - AH Hours, Billing Notes, the Saturday, Sunday and Public Holiday rates. The required marks follow Creator (Name, Active, Type, Phone, Email, Notes, State, Weekday - Business Hours). The app's "Don't email this company" stays last. All fields already had columns.
+- Add/Edit site follows DS Sites in DS order: Location Name, Street, City (the suburb), State, Post Code and Country (all required, as in Creator; Country starts as Australia), View in Maps (made from the address), Location Notes, Location Access Notes, the tenant and owner contacts, Business Hours, then **Address**: Check on the on Edit, Z CRM site ID (read-only, from the CRM link), Site Code.
+- New: Check on the on Edit, kept in the site's contacts JSON (no column).
+- Not copied: Account Name, Contact Name and Deal Name (CRM pickers; the site links to CRM by its CRM ID), Jobs (the job list), and the Creator View/Edit Record links.

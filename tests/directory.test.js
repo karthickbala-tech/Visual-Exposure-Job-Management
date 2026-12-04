@@ -68,6 +68,8 @@ test('companies and sites keep the DS address and contact fields; updating one f
 	assert.equal(su.item.contactName, 'Pat');
 	assert.equal(su.item.siteCode, 'VIC-DOCK-01', 'the site code is kept too');
 	assert.equal(su.item.notes, 'Loading dock round the back');
+	assert.equal(su.item.checkOnEdit, false);
+	assert.equal((await dir.updateSite(w.ctx, s.item.id, { check_on_edit: true })).item.checkOnEdit, true, 'DS Check on the on Edit');
 	await rejects(dir.createSite(w.ctx, { name: 'Bad', tenant_email: 'not-an-email' }), 400);
 });
 
