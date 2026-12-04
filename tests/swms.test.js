@@ -143,3 +143,17 @@ test('each new install SWMS gets the next number; completing and closing works t
 	await rejects(swms.updateSwms(pm, id, { site_address: 'x' }), 409); // a closed statement is locked
 	void task;
 });
+
+test('the SWMS carries the work manager and team leader contacts (DS fields), read in one batch', async () => {
+	const { w, pm } = await setup();
+	const upsert = (row) => { w.db.people = w.db.people.filter((p) => String(p.ROWID) !== row.ROWID); w.db.people.push(row); };
+	upsert({ ROWID: LEAD, first_name: 'Lee', last_name: 'Lead', email: 'lee@ve.test', phone: '0400 111 222' });
+	const id = String(w.db.swms[0].ROWID);
+	w.db.swms[0].work_manager_id = PM;
+	upsert({ ROWID: PM, first_name: 'Pat', last_name: 'PM', email: 'pat@ve.test', phone: '' });
+	const { contacts } = await swms.getSwms(pm, id);
+	assert.deepEqual(contacts.teamLeader, { name: 'Lee Lead', email: 'lee@ve.test', phone: '0400 111 222' });
+	assert.deepEqual(contacts.workManager, { name: 'Pat PM', email: 'pat@ve.test', phone: '' });
+	w.db.swms[0].work_manager_id = null;
+	assert.equal((await swms.getSwms(pm, id)).contacts.workManager, null, 'no work manager: no contact');
+});

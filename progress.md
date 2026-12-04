@@ -2,6 +2,34 @@
 
 Branch `feat/backend-foundation`, merged into `main` (fast-forward, both on GitHub). **Last deployed to Catalyst Development on 3 Dec 2026** (`54dcefd`, job form money fields hidden from non-admins; before that `33e7a77`, role screen fixes; before that `3aad38e`, roles as in the Creator profiles; before that `15855b3`, job stages as in Creator; before that `26cc081`, the menu matched to server permissions per role; before that `bd97252`, the Admin fixes, the whole-app and crew-role sweep fixes, the Equipment button row and Karthick's Catalyst Mail change, branch = main = Development): api, jobs, events and the web client, with a plain `catalyst deploy` (the variables already in Catalyst were left as they were). There is no Production or AU project yet (owner decision 3 Nov: finish on this Development project, review with the client, then move to AU). The account is the **free plan**: see `docs/REQUEST_BUDGET.md`. Usage seen on 11 Nov: Cache get 541/1000 (tightest), Data Store fetch 4272/10000, update 298/1000, insert 162/5000, Mail 0/100. Detail of the Creator comparison is in `docs/DS_COMPARISON.md`; `docs/DS_CHECKLIST_RULES.md` has the checklist role rules.
 
+## 0e. 3 Dec 2026 (Claude session): live Part B on Development, two fixes deployed (client only)
+
+**Live test (admin account, Development, via the browser and the Catalyst MCP):**
+- Test records: job `105747000000371004`, design task `105747000000353008`, People QA Designer Test, QA Fab Worker Test, QA Installer A Test, QA Installer B Test. All still exist; clean them up at the end (Part B step B38).
+- Duplicate 4 h hours row on the design task (2 Dec, Karthick) was deleted by hand with the owner's OK. Row `105747000000361017` removed; `105747000000359007` kept. Verified: one 4 h row remains.
+- Part B steps done on Development: B1, B2 (partly), B5, B7, B8, B11, B12, B14. Not done: B6 (subtask), B9 and B13 (designer view), fab B15–B20, install B21–B29, close and admin steps B30–B38, then Parts C, D and E in depth.
+
+**Investigated, not a code bug (as far as the logs show):**
+- Empty History panel on the design task. The server returns the 8 stage changes (live query with the same filter, order and limit, including the Reopen comment). The first history call in the logs (16:05:10) came before the first stage change (16:06:02), so the earlier empty panel was most likely that visit. **Owner to confirm** by reloading the design task's History panel once.
+- Function logs (`api` function): history route returns 200 every time. Failed requests (400 at 16:10:50, 16:11:07, 16:11:18; 409 at 16:05:16 and 16:07:28) have no path or user in the log line, so their endpoint is unknown. Lookup needs the numeric function ID: `CatalystbyZoho_Get_Logs` with `resource_list: "api"` failed (INVALID_INPUT); `CatalystbyZoho_List_All_Functions` returned an internal error twice.
+
+**Fixed and deployed to Development (3 Dec, client only, `npm run build` then `catalyst deploy --only client`; backend unchanged; not committed):**
+- `web/src/pages/TaskManage.tsx` (StageActions): a failed stage move shows its error inline while the reason form is open. Before, only a toast, and the form stayed open with no message (Reopen without a reason, whitespace-only reason).
+- `web/src/pages/Hours.tsx` (ShiftForm): a failed "Add shift" shows its error inside the dialog (for example "That person is not assigned to this task").
+- Checks: `npm test` 394 pass, 0 fail; web lint 0 errors; build pass. Smoke: app URL 200, live bundle `index-Dirouu50.js` = local build, API 401 without a session.
+- **Not yet verified in the live browser**: owner to try Reopen with a blank or spaces-only reason, and Add shift for a person not on the task.
+
+**Still open:**
+1. **Duplicate "Task details" panel** on the design task (4 → 24 in one visit, 20 after a reload; live). `TaskDetail.tsx` renders `TaskDetailsPanel` once and the mock does not show it. Cause not found; needs a live check of the rendered DOM.
+2. **Add job form has no Subject/Site fields.** Creator: Job_Subject = Job Name; site via Job Locations. Decision needed before any change.
+3. **Move list includes "Client Review"** (kept, owner decision).
+4. **Creator parity** (owner's latest request): match form fields, forms, workflows and pages to `Creator file/Projects.ds` and `docs/DS_COMPARISON.md` (open DEC, BE, UI and missing items) before any UI change. Phases not yet agreed.
+5. Part B continues from B6 as above.
+
+**Credentials:** the Development login was supplied in chat for test runs only. It is not in any file or memory. Recommend rotating it after testing.
+
+**Exact next step:** owner reloads the design task's History panel (expect 8 rows) and tries the two refusal messages on Development. Then decide the Add job Subject/Site question and agree the Creator parity phases. After that, continue Part B from step B6.
+
 ## 0d. 23 Nov 2026 (Kalyani's session, later): Admin fixes (merged to main and deployed to Development, `3eccd98`)
 
 Reported: layout issues, and the Admin > Permissions role list showed module names. Fixed, one commit each, backend tests 386 pass, web tsc/oxlint/build pass, checked by screenshots of every Admin tab at desktop and phone width:

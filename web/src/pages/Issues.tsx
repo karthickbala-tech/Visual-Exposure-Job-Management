@@ -68,7 +68,7 @@ function History({ id }: { id: string }) {
 			{q.data.items.map((e, i) => (
 				<li key={i}>
 					<small>{e.at ? fmtDateTime(e.at) : ''}</small>{' '}
-					{e.changes.map((c) => `${c.field.replace(/_id$/, '').replace(/_/g, ' ')}: ${c.from ? c.from : c.to ? '-' : 'edited'}${c.to ? ' to ' + c.to : ''}`).join('; ')}
+					{e.changes.map((c) => `${c.field === 'owner_id' ? 'person responsible' : c.field.replace(/_id$/, '').replace(/_/g, ' ')}: ${c.from ? c.from : c.to ? '-' : 'edited'}${c.to ? ' to ' + c.to : ''}`).join('; ')}
 				</li>
 			))}
 		</ul>
@@ -89,6 +89,7 @@ function QuickPanel({ issue, isManager, canEditOwn, myId, onClose }: { issue: Wh
 	const [done, setDone] = useState(issue.work_completed ?? '');
 	const [due, setDue] = useState((issue.due_date ?? '').slice(0, 10));
 	const [assignee, setAssignee] = useState(issue.assigned_to_id ?? '');
+	const [responsible, setResponsible] = useState(issue.owner_id ?? '');
 	const [priority, setPriority] = useState(issue.issue_priority ?? 'Normal');
 	const [site, setSite] = useState(issue.billboard_site ?? '');
 	const [face, setFace] = useState(issue.billboard_face ?? '');
@@ -102,6 +103,7 @@ function QuickPanel({ issue, isManager, canEditOwn, myId, onClose }: { issue: Wh
 		if (status !== issue.issue_status) patch.issue_status = status;
 		if (priority !== (issue.issue_priority ?? 'Normal')) patch.issue_priority = priority;
 		if ((assignee || null) !== (issue.assigned_to_id || null)) patch.assigned_to_id = assignee || null;
+		if ((responsible || null) !== (issue.owner_id || null)) patch.owner_id = responsible || null;
 		if (nextStep.trim() !== (issue.next_step ?? '')) patch.next_step = nextStep.trim();
 		if (done.trim() !== (issue.work_completed ?? '')) patch.work_completed = done.trim();
 		if (due !== (issue.due_date ?? '').slice(0, 10)) patch.due_date = due || null;
@@ -132,6 +134,13 @@ function QuickPanel({ issue, isManager, canEditOwn, myId, onClose }: { issue: Wh
 					<label>
 						<span className="toolbar__label">Assigned to</span>
 						<select value={assignee} onChange={(e) => setAssignee(e.target.value)}>
+							<option value="">Nobody</option>
+							{(people.data?.items ?? []).filter((p) => p.is_active !== false).map((p) => <option key={p.ROWID} value={p.ROWID}>{`${p.first_name} ${p.last_name ?? ''}`.trim()}</option>)}
+						</select>
+					</label>
+					<label>
+						<span className="toolbar__label">Person Responsible</span>
+						<select value={responsible} onChange={(e) => setResponsible(e.target.value)}>
 							<option value="">Nobody</option>
 							{(people.data?.items ?? []).filter((p) => p.is_active !== false).map((p) => <option key={p.ROWID} value={p.ROWID}>{`${p.first_name} ${p.last_name ?? ''}`.trim()}</option>)}
 						</select>

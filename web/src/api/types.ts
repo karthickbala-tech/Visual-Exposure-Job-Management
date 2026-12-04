@@ -159,6 +159,7 @@ export interface Issue {
 	source_kind?: string;
 	task_id?: string;
 	assigned_to_id?: string | null;
+	owner_id?: string | null; // DS Person Responsible
 	next_step?: string;
 	work_completed?: string;
 	due_date?: string | null;

@@ -137,6 +137,18 @@ function EditForm({ s, busy, onSave, onCancel }: { s: SwmsView; busy: boolean; o
 }
 
 /** The SWMS for an install task: status, signing steps, what is signed, and (for managers) the edit form. Signing is a declaration plus a typed name. */
+/** A SWMS contact (DS: name, email and phone of the work manager or team leader). */
+function Contact({ c }: { c?: { name: string; email: string; phone: string } | null }) {
+	if (!c) return <>-</>;
+	return (
+		<>
+			{c.name || '-'}
+			{c.email && <> · <a href={'mailto:' + c.email}>{c.email}</a></>}
+			{c.phone && <> · <a href={'tel:' + c.phone.replace(/\s/g, '')}>{c.phone}</a></>}
+		</>
+	);
+}
+
 export function SwmsPanel({ swmsId, roles, myPersonId, assignees }: { swmsId: string; roles: string[]; myPersonId: string | null; assignees: Assignee[] }) {
 	const q = useSwms(swmsId);
 	const act = useSwmsAction(swmsId);
@@ -178,6 +190,10 @@ export function SwmsPanel({ swmsId, roles, myPersonId, assignees }: { swmsId: st
 				<dd>{s.number || '-'}</dd>
 				<dt>Site address</dt>
 				<dd>{s.siteAddress || '-'}</dd>
+				<dt>Work manager</dt>
+				<dd><Contact c={q.data.contacts?.workManager} /></dd>
+				<dt>Team leader</dt>
+				<dd><Contact c={q.data.contacts?.teamLeader} /></dd>
 				<dt>Work activity</dt>
 				<dd style={{ whiteSpace: 'pre-wrap' }}>{s.workActivity || '-'}</dd>
 				<dt>High-risk work</dt>

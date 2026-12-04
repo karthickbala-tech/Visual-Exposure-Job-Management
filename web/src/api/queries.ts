@@ -170,7 +170,10 @@ export const useUpdateIssue = () => {
 	});
 };
 export const useSwms = (id: string | undefined) =>
-	useQuery({ queryKey: ['swms', id], queryFn: () => api<{ swms: SwmsView }>('/swms/' + id), enabled: !!id });
+	useQuery({ queryKey: ['swms', id], queryFn: () => api<{ swms: SwmsView; contacts?: SwmsContacts }>('/swms/' + id), enabled: !!id });
+/** DS SWMS contact fields, from the people's records (sent with GET /swms/:id only). */
+export interface SwmsContact { name: string; email: string; phone: string }
+export interface SwmsContacts { workManager: SwmsContact | null; teamLeader: SwmsContact | null }
 
 /** Sign, declare or edit a SWMS. Every action returns the fresh statement, which replaces the cached one. */
 export const useSwmsAction = (id: string) => {
@@ -178,7 +181,8 @@ export const useSwmsAction = (id: string) => {
 	return useMutation({
 		mutationFn: (v: { path: '' | '/sign' | '/declare' | '/advance'; method: 'PATCH' | 'POST'; body?: unknown }) =>
 			api<{ swms: SwmsView }>('/swms/' + id + v.path, json(v.method, v.body)),
-		onSuccess: (data) => qc.setQueryData(['swms', id], data),
+		// Actions return the statement only; keep the contacts the first read brought.
+		onSuccess: (data) => qc.setQueryData(['swms', id], (old: { contacts?: SwmsContacts } | undefined) => ({ ...old, ...data })),
 	});
 };
 

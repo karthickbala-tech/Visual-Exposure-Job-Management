@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import type { ReactNode } from 'react';
 import { ChevronLeft, ChevronRight, Download, Plus } from 'lucide-react';
 import { useAddShift, useBookableTasks, useHoursNotFilled, usePayPeriodHours, useWeeklyHours } from '../api/more';
+import { useMe } from '../api/queries';
 import { useToast } from '../components/toast';
 import { useConfirm } from '../components/Messages';
 import { Dialog } from '../components/Dialog';
@@ -119,7 +120,13 @@ function ShiftForm({ onClose }: { onClose: () => void }) {
 	const confirm = useConfirm();
 	const add = useAddShift();
 	const { notify } = useToast();
-	const [f, setF] = useState({ taskId: '', date: todayIso(), hours: '', unbilled: '', start: '', end: '', brk: '' });
+	const me = useMe();
+	// A manager (task edit for all) can book for anyone on the task's crew; everyone else books their own hours (as the server).
+	const forOthers = !!me.data?.permissions.assignPeople;
+	const myId = me.data?.person?.ROWID ? String(me.data.person.ROWID) : '';
+	const [f, setF] = useState({ taskId: '', personId: '', date: todayIso(), hours: '', unbilled: '', start: '', end: '', brk: '' });
+	const crewOf = (taskId: string) => (tasks.data?.items ?? []).find((t) => t.ROWID === taskId)?.crew ?? [];
+	const crew = crewOf(f.taskId);
 	const h = Number(f.hours);
 	const u = f.unbilled ? Number(f.unbilled) : 0;
 	// A start and end time replace the hours box; the server splits them into single, time and a half, and double.
@@ -143,26 +150,36 @@ function ShiftForm({ onClose }: { onClose: () => void }) {
 				e.preventDefault();
 				if (worked > 14 && !(await confirm({ message: `${worked} hours is a very long shift. Save it anyway?`, confirmLabel: 'Save shift' }))) return;
 				add.mutate(
-					{ taskId: f.taskId, work_date: f.date, ...(byTimes ? { start_time: f.start, end_time: f.end, break_minutes: f.brk ? Number(f.brk) : undefined } : { hours: h }), unbilled_hours: u || undefined },
+					{ taskId: f.taskId, person_id: forOthers ? f.personId : undefined, work_date: f.date, ...(byTimes ? { start_time: f.start, end_time: f.end, break_minutes: f.brk ? Number(f.brk) : undefined } : { hours: h }), unbilled_hours: u || undefined },
 					{ onSuccess: () => { notify('Shift added'); onClose(); }, onError: (er) => notify(er instanceof Error ? er.message : 'Could not add the shift', 'error') },
 				);
 			}}
 		>
 			<label style={{ flex: '2 1 260px' }}>
 				<span className="toolbar__label">Task *</span>
-				<select value={f.taskId} required onChange={(e) => setF({ ...f, taskId: e.target.value })}>
+				<select value={f.taskId} required onChange={(e) => { const c = crewOf(e.target.value); setF({ ...f, taskId: e.target.value, personId: c.some((p) => p.personId === myId) ? myId : c.length === 1 ? c[0].personId : '' }); }}>
 					<option value="">{tasks.isPending ? 'Loading…' : 'Choose a task…'}</option>
 					{(tasks.data?.items ?? []).filter((t) => !['Completed', 'Approved & Completed', 'Complete - Not Used', 'Cancelled'].includes(t.stage)).map((t) => <option key={t.ROWID} value={t.ROWID}>{(t.job_name ? t.job_name + ': ' : '') + t.name}</option>)}
 				</select>
 			</label>
+			{forOthers && (
+				<label style={{ flex: '1 1 180px' }}>
+					<span className="toolbar__label">Person *</span>
+					<select value={f.personId} required disabled={!f.taskId || crew.length === 0} onChange={(e) => setF({ ...f, personId: e.target.value })}>
+						<option value="">{!f.taskId ? 'Choose the task first' : crew.length ? 'Choose a person…' : 'Nobody is on this task'}</option>
+						{crew.map((p) => <option key={p.personId} value={p.personId}>{(p.name || 'Unnamed') + (p.role === 'lead' ? ' (team leader)' : '')}</option>)}
+					</select>
+				</label>
+			)}
 			<label style={{ flex: '0 1 160px' }}><span className="toolbar__label">Day *</span><input type="date" max={todayIso()} value={f.date} required onChange={(e) => setF({ ...f, date: e.target.value })} /></label>
 			<label style={{ flex: '0 1 110px' }}><span className="toolbar__label">Hours{byTimes ? '' : ' *'}</span><input type="number" step="0.25" min="0.25" max="16" value={f.hours} required={!byTimes} disabled={byTimes} onChange={(e) => setF({ ...f, hours: e.target.value })} /></label>
 			<label style={{ flex: '0 1 110px' }}><span className="toolbar__label">Unbilled</span><input type="number" step="0.25" min="0" value={f.unbilled} onChange={(e) => setF({ ...f, unbilled: e.target.value })} /></label>
 			<label style={{ flex: '0 1 110px' }}><span className="toolbar__label">Start Time</span><input type="time" value={f.start} onChange={(e) => setF({ ...f, start: e.target.value })} /></label>
 			<label style={{ flex: '0 1 110px' }}><span className="toolbar__label">End Time</span><input type="time" value={f.end} onChange={(e) => setF({ ...f, end: e.target.value })} /></label>
 			<label style={{ flex: '0 1 110px' }}><span className="toolbar__label">Break Minutes</span><input type="number" min="0" max="600" step="5" value={f.brk} onChange={(e) => setF({ ...f, brk: e.target.value })} /></label>
-			<button className="btn" disabled={add.isPending || !f.taskId || (!f.hours && !byTimes) || !!problem || !!timesProblem}>{add.isPending ? 'Saving…' : 'Add shift'}</button>
+			<button className="btn" disabled={add.isPending || !f.taskId || (forOthers && !f.personId) || (!f.hours && !byTimes) || !!problem || !!timesProblem}>{add.isPending ? 'Saving…' : 'Add shift'}</button>
 			<button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
+			{add.isError && <p role="alert" style={{ flexBasis: '100%', margin: 0 }}>{add.error instanceof Error ? add.error.message : 'Could not add the shift.'}</p>}
 			{pay && !problem && (
 				<p className="muted" role="status" style={{ flexBasis: '100%', margin: 0 }}>
 					{pay.total} h worked: {pay.single} h single, {pay.x1_5} h time and a half, {pay.x2} h double.

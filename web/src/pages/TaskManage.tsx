@@ -304,7 +304,7 @@ export function StageActions({ taskId, stage, nextStages, move, onDone, preset }
 					</div>
 				</form>
 			)}
-			{move.isError && !ask && <p role="alert" style={{ marginTop: 12 }}>{move.error.message}</p>}
+			{move.isError && <p role="alert" style={{ marginTop: 12 }}>{move.error.message}</p>}
 		</Card>
 	);
 }

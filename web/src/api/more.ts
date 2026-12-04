@@ -20,15 +20,15 @@ export interface HoursRow { personId: string; name: string; days: Record<string,
 export interface HoursReport { rows: HoursRow[]; totals: HourCell; pay?: PaySplit; truncated: boolean; weekStart?: string; days?: string[]; period?: { start: string; end: string }; which?: string }
 export const useWeeklyHours = (week?: string, range?: { from: string; to: string }, enabled = true) => useGet<HoursReport>(['hours-week', week ?? '', range?.from ?? '', range?.to ?? ''], '/hours/weekly' + qs({ week, from: range?.from, to: range?.to }), enabled);
 /** The tasks the person could book a past shift on: crew get their own, managers everyone's open ones (one request, cached). */
-export const useBookableTasks = (enabled: boolean) => useGet<{ items: { ROWID: string; name: string; task_type: string; job_name?: string; stage: string }[] }>(['bookable-tasks'], '/tasks?detail=true&limit=120', enabled, 60_000);
+export const useBookableTasks = (enabled: boolean) => useGet<{ items: { ROWID: string; name: string; task_type: string; job_name?: string; stage: string; crew?: { personId: string; name: string | null; role: string }[] }[] }>(['bookable-tasks'], '/tasks?detail=true&limit=120', enabled, 60_000);
 export const usePayPeriodHours = (which: 'this' | 'last', enabled: boolean) => useGet<HoursReport>(['hours-period', which], '/hours/pay-period' + qs({ which }), enabled);
 export const useHoursNotFilled = () => useGet<{ workshop: number; other: number; total: number }>(['hours-not-filled'], '/hours/not-filled', true, 120_000);
 /** Book a past shift on any task the person can edit (the task is chosen when sending). */
 export const useAddShift = () => {
 	const qc = useQueryClient();
 	return useMutation({
-		mutationFn: (v: { taskId: string; work_date: string; hours?: number; start_time?: string; end_time?: string; break_minutes?: number; unbilled_hours?: number }) =>
-			api(`/tasks/${v.taskId}/hours`, send('POST', { work_date: v.work_date, hours: v.hours, start_time: v.start_time, end_time: v.end_time, break_minutes: v.break_minutes, unbilled_hours: v.unbilled_hours })),
+		mutationFn: (v: { taskId: string; person_id?: string; work_date: string; hours?: number; start_time?: string; end_time?: string; break_minutes?: number; unbilled_hours?: number }) =>
+			api(`/tasks/${v.taskId}/hours`, send('POST', { person_id: v.person_id, work_date: v.work_date, hours: v.hours, start_time: v.start_time, end_time: v.end_time, break_minutes: v.break_minutes, unbilled_hours: v.unbilled_hours })),
 		onSuccess: () => {
 			void qc.invalidateQueries({ queryKey: ['hours-week'] });
 			void qc.invalidateQueries({ queryKey: ['hours-period'] });
